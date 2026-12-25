@@ -8,6 +8,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from openpyxl import Workbook
 from pptx import Presentation
+from datetime import datetime
 
 from scripts.extract_document import (
     validate_document,
@@ -98,9 +99,89 @@ class TestDocumentExtraction(unittest.TestCase):
 
         result = extract_document(file_path)
 
-        self.assertEqual(result["status"], "unsupported")
+        self.assertEqual(result["status"], "success")
         self.assertEqual(result["format"], "xlsx")
-        self.assertIn("not implemented", result["warnings"][0])
+        self.assertIn("Scholarship Name", result["content"])
+        self.assertIn("ActionLens Scholarship", result["content"])
+        self.assertIn("25000", result["content"])
+        self.assertIsNone(result["error"])
+
+    def test_xlsx_multiple_sheets_and_empty_rows(self):
+        file_path = self.test_dir / "multiple_sheets.xlsx"
+
+        workbook = Workbook()
+
+        worksheet1 = workbook.active
+        worksheet1.title = "Scholarships"
+
+        worksheet1["A1"] = "Scholarship Name"
+        worksheet1["B1"] = "Amount"
+        worksheet1["A2"] = "Merit Scholarship"
+        worksheet1["B2"] = 25000
+
+        worksheet1["A4"] = "Need Based Scholarship"
+        worksheet1["B4"] = 30000
+
+        worksheet2 = workbook.create_sheet("Students")
+
+        worksheet2["A1"] = "Student Name"
+        worksheet2["B1"] = "College"
+        worksheet2["A2"] = "Vivek"
+        worksheet2["B2"] = "JEC"
+
+        workbook.save(file_path)
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "success")
+
+        self.assertIn("Scholarships", result["content"])
+        self.assertIn("Students", result["content"])
+        self.assertIn("Merit Scholarship", result["content"])
+        self.assertIn("Need Based Scholarship", result["content"])
+        self.assertIn("Vivek", result["content"])
+
+        self.assertEqual(len(result["source_references"]), 5)
+
+        references = result["source_references"]
+
+        self.assertEqual(references[2]["row"], 4)
+        self.assertEqual(references[2]["sheet"], "Scholarships")
+
+    def test_empty_xlsx(self):
+        file_path = self.test_dir / "empty.xlsx"
+
+        workbook = Workbook()
+        workbook.save(file_path)
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["content"], "")
+        self.assertEqual(result["source_references"], [])
+        self.assertTrue(result["warnings"])
+        self.assertIn("no extractable data", result["warnings"][0])
+
+    def test_xlsx_formulas_and_data_types(self):
+        file_path = self.test_dir / "formulas.xlsx"
+
+        workbook = Workbook()
+        worksheet = workbook.active
+
+        worksheet["A1"] = 100
+        worksheet["A2"] = 200
+        worksheet["A3"] = "=SUM(A1:A2)"
+        worksheet["B1"] = True
+
+        workbook.save(file_path)
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "success")
+        self.assertIn("100", result["content"])
+        self.assertIn("200", result["content"])
+        self.assertIn("=SUM(A1:A2)", result["content"])
+        self.assertIn("True", result["content"])
 
     def test_valid_pptx(self):
         file_path = self.test_dir / "sample.pptx"
@@ -118,6 +199,23 @@ class TestDocumentExtraction(unittest.TestCase):
         self.assertEqual(result["status"], "unsupported")
         self.assertEqual(result["format"], "pptx")
         self.assertIn("not implemented", result["warnings"][0])
+
+    def test_xlsx_date_values(self):
+        file_path = self.test_dir / "dates.xlsx"
+
+        workbook = Workbook()
+        worksheet = workbook.active
+
+        worksheet["A1"] = "Application Deadline"
+        worksheet["B1"] = datetime(2026, 12, 25)
+
+        workbook.save(file_path)
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "success")
+        self.assertIn("Application Deadline", result["content"])
+        self.assertIn("2026-12-25", result["content"])
 
     def test_missing_file(self):
         result = extract_document(

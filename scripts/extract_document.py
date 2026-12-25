@@ -4,6 +4,7 @@ from docx import Document
 from pypdf import PdfReader
 from docx.text.paragraph import Paragraph
 from docx.table import Table
+from openpyxl import load_workbook
 
 
 SUPPORTED_FORMATS = {
@@ -245,6 +246,60 @@ def extract_docx(path):
 
     return content, sections, warnings
 
+def extract_xlsx(path):
+    workbook = load_workbook(
+        filename=path,
+        read_only=True,
+        data_only=False
+    )
+
+    content_parts = []
+    references = []
+
+    try:
+        for worksheet in workbook.worksheets:
+            sheet_content = []
+
+            for row_number, row in enumerate(
+                worksheet.iter_rows(values_only=True),
+                start=1
+            ):
+                values = [
+                    str(value).strip() if value is not None else ""
+                    for value in row
+                ]
+
+                if not any(values):
+                    continue
+
+                row_content = " | ".join(values)
+                sheet_content.append(row_content)
+
+                references.append({
+                    "sheet": worksheet.title,
+                    "row": row_number,
+                    "values": values
+                })
+
+            if sheet_content:
+                content_parts.append(
+                    f"Sheet: {worksheet.title}\n"
+                    + "\n".join(sheet_content)
+                )
+
+    finally:
+        workbook.close()
+
+    content = "\n\n".join(content_parts)
+
+    warnings = []
+
+    if not content.strip():
+        warnings.append(
+            "The Excel workbook contains no extractable data."
+        )
+
+    return content, references, warnings
 
 def extract_text_file(path):
     try:
@@ -294,6 +349,9 @@ def extract_document(file_path):
 
         elif file_format in ("txt", "md"):
             content, references, warnings = extract_text_file(path)
+
+        elif file_format == "xlsx":
+            content, references, warnings = extract_xlsx(path)
 
         else:
             return {
