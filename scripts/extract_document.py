@@ -1,5 +1,7 @@
-from pathlib import Path
+import csv
 import zipfile
+from pathlib import Path
+
 from docx import Document
 from pypdf import PdfReader
 from docx.text.paragraph import Paragraph
@@ -301,6 +303,50 @@ def extract_xlsx(path):
 
     return content, references, warnings
 
+def extract_csv(path):
+    content_parts = []
+    references = []
+
+    with path.open(
+        "r",
+        encoding="utf-8-sig",
+        newline=""
+    ) as file:
+
+        reader = csv.reader(file, strict=True)
+        previous_line_number = 0
+
+        for row in reader:
+            row_number = previous_line_number + 1
+            previous_line_number = reader.line_num
+            values = [
+                value.strip()
+                for value in row
+            ]
+
+            # Skip empty rows
+            if not any(values):
+                continue
+
+            row_content = " | ".join(values)
+            content_parts.append(row_content)
+
+            references.append({
+                "row": row_number,
+                "values": values
+            })
+
+    content = "\n".join(content_parts)
+
+    warnings = []
+
+    if not content.strip():
+        warnings.append(
+            "The CSV file contains no extractable data."
+        )
+
+    return content, references, warnings
+
 def extract_text_file(path):
     try:
         text = path.read_text(encoding="utf-8-sig")
@@ -352,6 +398,9 @@ def extract_document(file_path):
 
         elif file_format == "xlsx":
             content, references, warnings = extract_xlsx(path)
+
+        elif file_format == "csv":
+            content, references, warnings = extract_csv(path)
 
         else:
             return {

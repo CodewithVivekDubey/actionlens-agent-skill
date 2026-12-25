@@ -515,15 +515,105 @@ class TestDocumentExtraction(unittest.TestCase):
         self.assertEqual(result["content"].count("Student Details"), 1)
         self.assertIn("90", result["content"])
 
-    def test_unsupported_extraction_format(self):
+    def test_valid_csv(self):
         file_path = self.test_dir / "sample.csv"
-        file_path.write_text("Name,Age\nVivek,21", encoding="utf-8")
+
+        file_path.write_text(
+            "Name,Age\nVivek,21\nRahul,22",
+            encoding="utf-8"
+        )
 
         result = extract_document(file_path)
 
-        self.assertEqual(result["status"], "unsupported")
-        self.assertIn("not implemented", result["warnings"][0])
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["format"], "csv")
+        self.assertIn("Name", result["content"])
+        self.assertIn("Vivek", result["content"])
+        self.assertIn("21", result["content"])
+        self.assertIsNone(result["error"])
 
+    def test_csv_quoted_values_and_empty_rows(self):
+        file_path = self.test_dir / "quoted.csv"
+
+        file_path.write_text(
+            'Name,Location\n'
+            'Vivek,"Delhi, India"\n'
+            '\n'
+            'Rahul,"Mumbai, India"\n',
+            encoding="utf-8"
+        )
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "success")
+
+        self.assertIn("Delhi, India", result["content"])
+        self.assertIn("Mumbai, India", result["content"])
+
+        references = result["source_references"]
+
+        self.assertEqual(len(references), 3)
+        self.assertEqual(references[2]["row"], 4)
+
+    def test_empty_csv(self):
+        file_path = self.test_dir / "empty.csv"
+        file_path.write_text("", encoding="utf-8")
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["content"], "")
+        self.assertEqual(result["source_references"], [])
+        self.assertTrue(result["warnings"])
+
+    def test_csv_utf8_bom(self):
+        file_path = self.test_dir / "bom.csv"
+
+        file_path.write_text(
+            "Name,Age\nVivek,21",
+            encoding="utf-8-sig"
+        )
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "success")
+        self.assertIn("Name", result["content"])
+        self.assertIn("Vivek", result["content"])
+        self.assertNotIn("\ufeff", result["content"])
+
+    def test_csv_multiline_quoted_values(self):
+        file_path = self.test_dir / "multiline.csv"
+
+        file_path.write_text(
+            'Name,Description\n'
+            'Vivek,"Learning Python\n'
+            'and C++ programming"\n',
+            encoding="utf-8"
+        )
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "success")
+        self.assertIn("Learning Python", result["content"])
+        self.assertIn("and C++ programming", result["content"])
+        self.assertEqual(
+            result["source_references"][1]["row"],
+            2
+        )
+
+    def test_malformed_csv(self):
+        file_path = self.test_dir / "malformed.csv"
+
+        file_path.write_text(
+            'Name,Description\n'
+            'Vivek,"Unclosed quotation',
+            encoding="utf-8"
+        )
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "error")
+        self.assertIn("Extraction failed", result["error"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
