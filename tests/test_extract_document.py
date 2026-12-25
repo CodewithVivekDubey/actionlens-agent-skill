@@ -9,6 +9,7 @@ from reportlab.pdfgen import canvas
 from openpyxl import Workbook
 from pptx import Presentation
 from datetime import datetime
+from pptx.util import Inches
 
 from scripts.extract_document import (
     validate_document,
@@ -188,17 +189,128 @@ class TestDocumentExtraction(unittest.TestCase):
 
         presentation = Presentation()
 
-        slide = presentation.slides.add_slide(
-            presentation.slide_layouts[6]
+        # Slide 1
+        slide1 = presentation.slides.add_slide(
+            presentation.slide_layouts[1]
+        )
+
+        slide1.shapes.title.text = "Introduction"
+
+        slide1.placeholders[1].text = (
+            "Welcome to ActionLens."
+        )
+
+        # Slide 2
+        slide2 = presentation.slides.add_slide(
+            presentation.slide_layouts[1]
+        )
+
+        slide2.shapes.title.text = "Important Dates"
+
+        slide2.placeholders[1].text = (
+            "Application deadline: March 2027"
         )
 
         presentation.save(file_path)
 
         result = extract_document(file_path)
 
-        self.assertEqual(result["status"], "unsupported")
+        self.assertEqual(result["status"], "success")
         self.assertEqual(result["format"], "pptx")
-        self.assertIn("not implemented", result["warnings"][0])
+
+        self.assertIn("Introduction", result["content"])
+        self.assertIn("Welcome to ActionLens", result["content"])
+        self.assertIn("Important Dates", result["content"])
+        self.assertIn("March 2027", result["content"])
+
+        references = result["source_references"]
+
+        self.assertTrue(
+            all("slide" in reference for reference in references)
+        )
+
+        self.assertEqual(result["error"], None)
+
+    def test_pptx_table_extraction(self):
+        file_path = self.test_dir / "table.pptx"
+
+        presentation = Presentation()
+
+        slide = presentation.slides.add_slide(
+            presentation.slide_layouts[6]
+        )
+
+        table = slide.shapes.add_table(
+            rows=3,
+            cols=2,
+            left=0,
+            top=0,
+            width=Inches(6),
+            height=Inches(2)
+        ).table
+
+        table.cell(0, 0).text = "Scholarship"
+        table.cell(0, 1).text = "Amount"
+
+        table.cell(1, 0).text = "Merit Scholarship"
+        table.cell(1, 1).text = "25000"
+
+        table.cell(2, 0).text = "Research Scholarship"
+        table.cell(2, 1).text = "50000"
+
+        presentation.save(file_path)
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "success")
+
+        self.assertIn("Scholarship", result["content"])
+        self.assertIn("25000", result["content"])
+        self.assertIn("Research Scholarship", result["content"])
+
+        references = result["source_references"]
+
+        table_references = [
+            reference
+            for reference in references
+            if reference["type"] == "table"
+        ]
+
+        self.assertEqual(len(table_references), 1)
+        self.assertEqual(table_references[0]["slide"], 1)
+        self.assertEqual(len(table_references[0]["rows"]), 3)
+
+    def test_empty_pptx(self):
+        file_path = self.test_dir / "empty.pptx"
+
+        presentation = Presentation()
+        presentation.save(file_path)
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["format"], "pptx")
+        self.assertEqual(result["content"], "")
+        self.assertEqual(result["source_references"], [])
+
+        self.assertTrue(result["warnings"])
+        self.assertIn(
+            "no extractable text",
+            result["warnings"][0]
+        )
+
+    def test_malformed_pptx(self):
+        file_path = self.test_dir / "malformed.pptx"
+
+        file_path.write_text(
+            "This is not a valid PowerPoint file.",
+            encoding="utf-8"
+        )
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "error")
+        self.assertIn("Invalid PPTX file", result["error"])
 
     def test_xlsx_date_values(self):
         file_path = self.test_dir / "dates.xlsx"

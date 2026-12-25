@@ -7,6 +7,7 @@ from pypdf import PdfReader
 from docx.text.paragraph import Paragraph
 from docx.table import Table
 from openpyxl import load_workbook
+from pptx import Presentation
 
 
 SUPPORTED_FORMATS = {
@@ -347,6 +348,77 @@ def extract_csv(path):
 
     return content, references, warnings
 
+
+def extract_pptx(path):
+    presentation = Presentation(str(path))
+
+    content_parts = []
+    references = []
+
+    for slide_number, slide in enumerate(
+        presentation.slides,
+        start=1
+    ):
+        slide_content = []
+
+        for shape in slide.shapes:
+
+            # Extract text from text-containing shapes
+            if shape.has_text_frame:
+                text = shape.text.strip()
+
+                if text:
+                    slide_content.append(text)
+
+                    references.append({
+                        "slide": slide_number,
+                        "type": "text",
+                        "text": text
+                    })
+
+            # Extract tables
+            if shape.has_table:
+                table_rows = []
+
+                for row in shape.table.rows:
+                    values = [
+                        cell.text.strip()
+                        for cell in row.cells
+                    ]
+
+                    table_rows.append(values)
+
+                table_content = "\n".join(
+                    " | ".join(row)
+                    for row in table_rows
+                )
+
+                if table_content.strip():
+                    slide_content.append(table_content)
+
+                    references.append({
+                        "slide": slide_number,
+                        "type": "table",
+                        "rows": table_rows
+                    })
+
+        if slide_content:
+            content_parts.append(
+                f"Slide {slide_number}:\n"
+                + "\n".join(slide_content)
+            )
+
+    content = "\n\n".join(content_parts)
+
+    warnings = []
+
+    if not content.strip():
+        warnings.append(
+            "The PowerPoint presentation contains no extractable text."
+        )
+
+    return content, references, warnings
+
 def extract_text_file(path):
     try:
         text = path.read_text(encoding="utf-8-sig")
@@ -401,6 +473,9 @@ def extract_document(file_path):
 
         elif file_format == "csv":
             content, references, warnings = extract_csv(path)
+
+        elif file_format == "pptx":
+            content, references, warnings = extract_pptx(path)
 
         else:
             return {
