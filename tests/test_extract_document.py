@@ -1,15 +1,19 @@
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
+
 from docx import Document
-from reportlab.lib.pagesizes import A4
-from reportlab.pdfgen import canvas
 from openpyxl import Workbook
 from pptx import Presentation
-from datetime import datetime
 from pptx.util import Inches
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
 
 from scripts.extract_document import (
     validate_document,
@@ -726,6 +730,82 @@ class TestDocumentExtraction(unittest.TestCase):
 
         self.assertEqual(result["status"], "error")
         self.assertIn("Extraction failed", result["error"])
+
+
+class TestDocumentExtractionCLI(unittest.TestCase):
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.test_dir = Path(self.temp_dir.name)
+
+        self.script_path = (
+            Path(__file__).resolve().parents[1]
+            / "scripts"
+            / "extract_document.py"
+        )
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def run_cli(self, *arguments):
+        return subprocess.run(
+            [
+                sys.executable,
+                str(self.script_path),
+                *map(str, arguments)
+            ],
+            capture_output=True,
+            text=True
+        )
+
+    def test_cli_valid_txt_json_output(self):
+        file_path = self.test_dir / "sample.txt"
+        file_path.write_text(
+            "ActionLens CLI Test\nScholarship Amount: INR 25000",
+            encoding="utf-8"
+        )
+
+        result = self.run_cli(file_path)
+
+        self.assertEqual(result.returncode, 0)
+
+        output = json.loads(result.stdout)
+
+        self.assertEqual(output["status"], "success")
+        self.assertEqual(output["format"], "txt")
+        self.assertIn("INR 25000", output["content"])
+
+    def test_cli_missing_file(self):
+        file_path = self.test_dir / "missing.txt"
+
+        result = self.run_cli(file_path)
+
+        self.assertEqual(result.returncode, 1)
+
+        output = json.loads(result.stdout)
+
+        self.assertEqual(output["status"], "error")
+        self.assertIsNotNone(output["error"])
+
+    def test_cli_unsupported_format(self):
+        file_path = self.test_dir / "sample.xyz"
+        file_path.write_text("Unsupported document")
+
+        result = self.run_cli(file_path)
+
+        self.assertEqual(result.returncode, 1)
+
+        output = json.loads(result.stdout)
+
+        self.assertEqual(output["status"], "error")
+
+    def test_cli_missing_argument(self):
+        result = self.run_cli()
+
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("usage:", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,4 +1,7 @@
+import argparse
 import csv
+import json
+import sys
 import zipfile
 from pathlib import Path
 
@@ -510,3 +513,29 @@ def extract_document(file_path):
             "warnings": [],
             "error": f"Extraction failed: {str(error)}"
         }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Extract content from supported documents."
+    )
+
+    parser.add_argument(
+        "file_path",
+        help="Path to the document that needs extraction."
+    )
+
+    args = parser.parse_args(argv)
+
+    result = extract_document(args.file_path)
+
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+    if result["status"] == "success":
+        return 0
+
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
