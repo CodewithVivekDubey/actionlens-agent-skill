@@ -298,7 +298,8 @@ actionlens-agent-skill/
     ├── execution-contract.md
     ├── architecture.md
     ├── shared-context-schema.md
-    └── evidence-validation.md
+    ├── evidence-validation.md
+    └── security-and-privacy.md
 ```
 
 ## Development Status
