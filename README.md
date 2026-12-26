@@ -294,10 +294,12 @@ actionlens-agent-skill/
 │   └── test_extract_document.py
 │
 └── references/
-    └── Supporting architecture and technical documentation
+    ├── system-requirements.md
+    ├── execution-contract.md
+    ├── architecture.md
+    ├── shared-context-schema.md
+    └── evidence-validation.md
 ```
-
-The `references/` directory is part of the planned documentation structure and will be added during documentation development.
 
 ## Development Status
 
