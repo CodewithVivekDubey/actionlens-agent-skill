@@ -204,33 +204,37 @@ Python execution is not mandatory when native document reading or pasted text is
 
 ## Installation & Setup
 
-Clone the repository:
+### 1. Extract the Package
+
+Download the ActionLens ZIP package and extract it to your preferred location.
+
+Open the extracted `actionlens-document-intelligence` folder in your terminal or code editor.
 
 ```bash
-git clone https://github.com/CodewithVivekDubey/actionlens-agent-skill.git
-cd actionlens-agent-skill
+unzip actionlens-document-intelligence.zip
+cd actionlens-document-intelligence
 ```
 
-Create and activate a virtual environment:
+### 2. Create and Activate a Virtual Environment
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 ```
 
-Install dependencies:
+### 3. Install Dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Run the extraction script:
+### 4. Run the Extraction Script
 
 ```bash
 python scripts/extract_document.py path/to/document.pdf
 ```
 
-Display available command options:
+### 5. Display Available Command Options
 
 ```bash
 python scripts/extract_document.py --help
