@@ -963,3 +963,30 @@ Never claim:
 When a capability is unavailable, explain the limitation and use a safe alternative when possible.
 
 **Final principle: Accuracy, evidence, privacy, transparency, and user intent take priority over producing an answer at any cost.**
+## 19. Supporting Reference Documentation
+
+ActionLens maintains supporting technical documentation in the `references/` directory.
+
+Use these documents as detailed supporting specifications when the corresponding task requires them.
+
+Load only the relevant reference documents when needed. Do not assume their contents have been loaded if they have not been accessed.
+
+| Reference Document | When to Load |
+|---|---|
+| `references/system-requirements.md` | Environment, runtime, dependencies and installation requirements |
+| `references/execution-contract.md` | Detailed execution stages, processing rules and status handling |
+| `references/architecture.md` | System architecture, components and processing design |
+| `references/shared-context-schema.md` | Shared context structure, fields and update rules |
+| `references/evidence-validation.md` | Evidence mapping, source verification and validation statuses |
+| `references/security-and-privacy.md` | Sensitive data, prompt injection, redaction and security controls |
+| `references/compatibility-and-testing.md` | Host compatibility, capability testing and verification |
+| `references/document-support.md` | Supported formats, extraction methods and format-specific limitations |
+
+### Reference Loading Rules
+
+1. Load the relevant reference before performing work that depends on its detailed specifications.
+2. Use `SKILL.md` as the primary operational instruction document.
+3. Use reference documents for additional detail, constraints and implementation requirements.
+4. Preserve consistency between the primary instructions and supporting documentation.
+5. Do not treat planned architectural capabilities as implemented functionality.
+6. If a reference document is unavailable, disclose the limitation rather than inventing its contents.
