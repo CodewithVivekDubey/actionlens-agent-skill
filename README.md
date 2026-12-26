@@ -300,7 +300,8 @@ actionlens-agent-skill/
     ├── shared-context-schema.md
     ├── evidence-validation.md
     ├── security-and-privacy.md
-    └── compatibility-and-testing.md
+    ├── compatibility-and-testing.md
+    └── document-support.md
 ```
 
 ## Development Status
