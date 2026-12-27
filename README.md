@@ -99,6 +99,8 @@ ActionLens is designed around a structured 15-stage execution contract:
 14. Final Output Delivery
 15. Cleanup & Session Closure
 
+The fifteen stages describe the intended execution contract. The complete automated pipeline and orchestration are not yet fully implemented.
+
 ### Document Access Strategy
 
 ActionLens uses a hybrid document-access strategy:
@@ -185,7 +187,7 @@ Requirements depend on the execution environment.
 ### Coding / Agent Environments
 
 - Compatible AI agent or coding environment.
-- Python 3.14.4 (tested development environment) for Python-based extraction.
+- Python 3.14.4 (development environment) or Python 3.13.5 (validated execution environment) for Python-based extraction.
 - Local file access.
 - Required Python dependencies.
 
@@ -335,14 +337,14 @@ ActionLens is under active development.
 
 ### In Progress
 
-- Main skill instruction integration.
+- Further integration and refinement of main skill instructions.
 - Complete execution pipeline implementation.
 - Shared Context implementation.
 - Workflow orchestration.
 - Evidence validation implementation.
 - Security safeguard implementation.
 - Host compatibility testing.
-- Comprehensive documentation.
+- Documentation refinement and consistency review.
 
 Designed architecture does not necessarily indicate implemented functionality.
 

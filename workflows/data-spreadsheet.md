@@ -164,6 +164,25 @@ If formula definitions are available but calculated values are missing or stale,
 
 Do not assume that every formula has been recalculated.
 
+## Capability and Extraction Limitations
+
+Before analyzing spreadsheet-specific features, verify whether the required information is actually accessible through the available host capabilities.
+
+Follow these rules:
+
+- Analyze charts and their visual representations only when their content is accessible.
+- Inspect pivot tables only when their structure and relevant data are available.
+- Analyze named ranges, hidden rows, and hidden columns only when they have actually been detected or extracted.
+- Do not assume that native spreadsheet reading exposes formulas, formatting, charts, pivot tables, or hidden content.
+- Distinguish formula definitions from cached or calculated results.
+- Do not independently calculate or claim formula results unless the calculation was actually performed and its inputs were accessible.
+- If formula results are missing or potentially stale, explicitly report the limitation.
+- If only cell values and basic worksheet structure are available, restrict the analysis accordingly.
+- Clearly distinguish extracted spreadsheet data from additional calculations and interpretations.
+- Never claim to have inspected spreadsheet features without observable evidence.
+
+The availability of a requested analysis must be determined by actual host capabilities, not merely by the instructions in this workflow.
+
 ## 9. CSV-Specific Analysis
 
 When analyzing CSV files:

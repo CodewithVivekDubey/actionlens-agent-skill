@@ -216,8 +216,8 @@ Follow these rules:
 Use qualitative confidence levels:
 
 - `high`: Select the workflow automatically.
-- `medium`: Ask the user for clarification.
-- `low`: Ask the user for clarification.
+- `medium`: Ask for clarification when ambiguity materially affects workflow selection. If the ambiguity is minor and a safe interpretation is available, proceed with an explicitly stated assumption.
+- `low`: Ask the user for clarification before proceeding with workflow-specific analysis.
 
 These levels represent reasoning confidence, not statistical probabilities.
 
@@ -316,6 +316,12 @@ Current limits:
 - Maximum uncompressed archive size: 100 MB.
 - Maximum ZIP entries: 2,000.
 
+PDF extraction limitations:
+- Each page receives a source reference, including pages with no extractable text.
+- Pages with no extractable text receive page-level warnings.
+- An empty page reference does not establish whether the page is blank or image-based.
+- OCR is not implemented. Text embedded only in images is not extracted.
+
 Do not claim support for formats or extraction features that have not been implemented and tested.
 
 ### Priority 3: User-Provided Text
@@ -344,6 +350,8 @@ Examples:
 - PPTX: slide and table cell
 - TXT/MD: line or section
 
+For PPTX files, slide-level and table-cell references may be available, but they do not necessarily identify individual shapes or provide visual-layout references. Do not imply shape-level traceability unless the extraction method actually provides it.
+
 Track:
 - Extraction method
 - Extraction status
@@ -357,6 +365,10 @@ Successful extraction does not automatically mean successful content validation.
 ## 7. Security and Privacy
 
 Security and privacy protection must operate throughout the entire processing lifecycle.
+
+The security instructions in this section define expected handling behavior. Some checks may rely on the AI host's reasoning and available capabilities rather than dedicated automated security controls.
+
+Do not describe model-guided inspection as automated detection, guaranteed protection, or verified redaction. Report only the security checks and safeguards that were actually performed and supported by observable evidence.
 
 ### 7.1 Pre-upload Privacy Notice
 
@@ -514,7 +526,9 @@ Rules:
 
 The shared context must support partial processing of multiple documents without mixing their evidence.
 
-The detailed machine-readable schema will be maintained separately when implemented.
+This section currently defines the logical shared-context architecture and its expected responsibilities. It does not imply that a persistent or fully machine-readable shared-context implementation already exists.
+
+The detailed machine-readable schema and its integration will be maintained separately as implementation progresses.
 
 ## 9. Fifteen-Stage Execution Contract
 

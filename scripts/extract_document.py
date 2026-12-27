@@ -136,25 +136,26 @@ def extract_pdf(path):
     reader = PdfReader(str(path))
 
     pages = []
+    warnings = []
 
     for page_number, page in enumerate(reader.pages, start=1):
         text = page.extract_text() or ""
+        cleaned_text = text.strip()
 
         pages.append({
             "page": page_number,
-            "text": text.strip()
+            "text": cleaned_text
         })
+
+        if not cleaned_text:
+            warnings.append(
+                f"Page {page_number}: No extractable text found. "
+                "The page may be blank or image-based. OCR is not implemented."
+            )
 
     content = "\n\n".join(
         page["text"] for page in pages if page["text"]
     )
-
-    warnings = []
-
-    if not content.strip():
-        warnings.append(
-            "No extractable text found. The PDF may be scanned or image-based. OCR is not implemented."
-        )
 
     return content, pages, warnings
 

@@ -169,6 +169,23 @@ Distinguish speaker notes from visible slide content.
 
 Do not assume that speaker notes exist if they were not extracted.
 
+## Capability and Extraction Limitations
+
+Before analyzing visual or presentation-specific elements, verify whether the required content is actually accessible through the available host capabilities.
+
+Follow these rules:
+
+- Analyze charts, diagrams, images, and visual layouts only when their content is accessible.
+- Analyze speaker notes only when they have actually been extracted or made available.
+- Do not assume that native text extraction includes images, charts, speaker notes, animations, or visual formatting.
+- Do not claim to have inspected visual elements based only on extracted slide text.
+- If only slide text and table contents are available, restrict the analysis to those elements.
+- If some visual or structural elements are unavailable, explicitly identify what could not be inspected.
+- Use alternative available reading capabilities when appropriate, but never claim that an element was inspected without observable evidence.
+- Clearly distinguish between content extraction and visual presentation analysis.
+
+The availability of a requested analysis must be determined by actual host capabilities, not merely by the instructions in this workflow.
+
 ## 10. Presentation Quality Assessment
 
 When the user requests a quality review, assess:
