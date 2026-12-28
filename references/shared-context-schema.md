@@ -225,7 +225,7 @@ Maintains independent records for every document included in the request.
 | `access_status` | String | Document access state. |
 | `extraction_status` | String | Extraction state. |
 | `validation_status` | String | Content validation state. |
-| `security_status` | String | Security assessment state. |
+| `security_status` | String | Document-level security assessment state, using the Security Assessment Statuses defined in Section 5. |
 | `limitations` | Array | Document-specific limitations. |
 
 ### Suggested Source Types
@@ -315,7 +315,16 @@ Maintains overall and document-specific security assessments, privacy risks, and
 | `processing_restrictions` | Array | Security-related processing restrictions. |
 | `privacy_warnings` | Array | Privacy notices and warnings. |
 
-### Assessment Statuses
+### Security Assessment Statuses
+
+The following status values apply to:
+
+- `assessment_status`: overall session-level security assessment.
+- `security_status`: individual document-level security assessment.
+- `overall_status`: aggregate result of the applicable pre-access or post-access checks.
+- `check_status`: document-specific result for the applicable check group.
+
+Allowed values:
 
 - `pending`
 - `passed`
@@ -324,6 +333,20 @@ Maintains overall and document-specific security assessments, privacy risks, and
 - `blocked`
 - `failed`
 - `unavailable`
+
+### Status Semantics
+
+- `pending`: The assessment or applicable checks have not yet been completed.
+- `passed`: All applicable checks completed successfully without warnings.
+- `passed_with_warnings`: Checks completed, but one or more warnings or limitations remain.
+- `needs_review`: The results require additional review before unrestricted processing.
+- `blocked`: Processing or the applicable operation must not proceed.
+- `failed`: The assessment or required checks failed.
+- `unavailable`: The assessment or checks could not be performed.
+
+`overall_status` summarizes the applicable document-specific check results. Preserve each document's `check_status` independently; an aggregate status must not replace or conceal document-specific outcomes.
+
+The session-level `assessment_status` must reflect the overall security assessment without overwriting individual document security statuses.
 
 ### Risk Levels
 
@@ -642,7 +665,9 @@ Records the selected analysis workflow and its selection reasoning.
 
 - Select one primary workflow.
 - Supporting workflows are optional.
-- Medium and low confidence require clarification.
+- Select at most one supporting workflow when it provides meaningful additional value; otherwise, keep the supporting workflow list empty.
+- Medium confidence requires clarification when ambiguity materially affects workflow selection; otherwise, proceed with a recorded assumption.
+- Low confidence requires clarification before workflow-specific analysis.
 - Record the selection reason.
 - Do not select workflows solely from file format.
 
@@ -803,6 +828,8 @@ Stores recommendations and user-actionable tasks derived from findings.
 | `deadline` | String or null | Deadline when explicitly established. |
 | `required_information` | Array | Information needed before action. |
 | `status` | String | Current action state. |
+| `persistence_authorized` | Boolean | Whether the user explicitly authorized persistent saving. |
+| `persistence_status` | String | Current persistent-saving state. |
 
 ### Priority Levels
 
@@ -816,8 +843,22 @@ Stores recommendations and user-actionable tasks derived from findings.
 - `Completed`
 - `Blocked`
 
+### Persistence Statuses
+
+- `not_requested`
+- `authorized`
+- `saved`
+- `failed`
+- `not_applicable`
+
 ### Rules
 
+- Generated action items may remain in session context without persistent storage.
+- Require an explicit user request before saving action items persistently.
+- Document analysis or recommendation generation does not imply saving authorization.
+- Record authorization before attempting persistent saving.
+- Record the actual saving result separately from authorization.
+- Do not report persistent saving as successful unless verified.
 - Do not invent deadlines.
 - Connect recommendations to findings.
 - Mark an action completed only after user confirmation.

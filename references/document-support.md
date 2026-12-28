@@ -43,7 +43,7 @@ Supported extraction includes:
 ### 3.2 Limitations
 
 - Scanned PDFs may not contain extractable text.
-- OCR is not currently guaranteed.
+- OCR is not implemented in the Python extraction engine.
 - Complex layouts may produce imperfect reading order.
 - Tables may lose their original visual structure.
 - Embedded images are not necessarily converted into text.
@@ -194,9 +194,9 @@ Supported content includes:
 ### 8.2 Limitations
 
 - Text inside images may not be extracted.
-- Speaker notes are not guaranteed to be included.
+- Speaker notes are not extracted by the current Python extraction engine.
 - Complex SmartArt may not be fully represented.
-- Charts may require additional data extraction.
+- Chart data and visual interpretation are not extracted by the current Python extraction engine.
 - Animations and transitions are not preserved as analytical content.
 - Visual positioning and design may be lost.
 

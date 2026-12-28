@@ -621,7 +621,9 @@ Assign intent confidence:
 - `medium`
 - `low`
 
-Ask for clarification when confidence is medium or low.
+- `high`: Proceed with the interpreted intent.
+- `medium`: Ask for clarification when ambiguity materially affects intent or analysis. Otherwise, state the assumption and proceed.
+- `low`: Ask for clarification before proceeding with intent-dependent or workflow-specific analysis.
 
 ### Stage 8: Workflow Selection
 
@@ -656,9 +658,13 @@ Assign an evidence validation status to each important finding.
 
 ### Stage 11: Recommendations and Action Items
 
-Generate relevant recommendations and practical next steps.
+Generate relevant recommendations and practical next steps based on validated findings.
+
+Action items may be generated and presented in the response without being saved to persistent storage.
 
 Do not invent deadlines, requirements, or completion statuses.
+
+Do not persistently save action items unless the user explicitly requests their creation or saving. Treat generating or presenting action items as separate from permission to persist them.
 
 ### Stage 12: Output Generation
 
@@ -818,6 +824,9 @@ Rules:
 - Connect recommendations to relevant findings.
 - Never invent deadlines.
 - Label unverified recommendations.
+- Action items may be presented to the user without persistent storage.
+- Require an explicit user request before saving action items to persistent storage.
+- Do not treat a request to analyze a document or generate recommendations as authorization to save action items.
 - Do not mark an action completed without user confirmation.
 - Do not execute external actions without authorization.
 - Respect the user's original objective.

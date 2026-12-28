@@ -375,7 +375,7 @@ Workflow selection considers:
 2. Document format alone must not determine the workflow.
 3. Select one primary workflow.
 4. Select a supporting workflow only when it provides meaningful additional value.
-5. Ask the user for clarification when ambiguity is medium or low.
+5. Ask for clarification when medium-confidence ambiguity materially affects workflow selection; for low confidence, clarification is mandatory.
 6. Record the selection reason in shared context.
 
 ### 8.3 Workflow Confidence
@@ -383,8 +383,8 @@ Workflow selection considers:
 | Confidence | Action |
 |---|---|
 | `high` | Select the workflow automatically. |
-| `medium` | Ask the user for clarification. |
-| `low` | Ask the user for clarification. |
+| `medium` | Ask for clarification when ambiguity materially affects workflow selection. Otherwise, state the assumption and proceed. |
+| `low` | Ask for clarification before workflow-specific analysis. |
 
 These confidence levels represent qualitative assessment, not statistical probabilities.
 
@@ -598,6 +598,8 @@ Each action item should contain:
 - `deadline`
 - `required_information`
 - `status`
+- `persistence_authorized`
+- `persistence_status`
 
 Action statuses:
 
@@ -605,11 +607,24 @@ Action statuses:
 - Completed
 - Blocked
 
+Persistence statuses:
+
+- `not_requested`
+- `authorized`
+- `saved`
+- `failed`
+- `not_applicable`
+
 ### 12.4 Recommendation Rules
 
 - Recommendations must be connected to relevant findings.
 - Do not invent deadlines or missing values.
 - Clearly label unverified recommendations.
+- Action items may be generated and presented without persistent storage.
+- Require an explicit user request before saving action items persistently.
+- Document analysis or recommendation generation does not imply saving authorization.
+- Record saving authorization separately from the actual persistence result.
+- Never claim successful persistence without verification.
 - Preserve the user's original objective.
 - Do not mark an action as completed without user confirmation.
 - Apply appropriate limitations in sensitive domains.
@@ -795,7 +810,15 @@ These statuses must not overwrite one another.
 
 ### 16.1 Generation Status
 
-`generation_status` records whether the report was generated successfully.
+`generation_status` records the report generation state.
+
+Possible values:
+
+- `pending`
+- `generated`
+- `partially_generated`
+- `failed`
+- `blocked`
 
 ### 16.2 Inspection Status
 
@@ -803,6 +826,7 @@ These statuses must not overwrite one another.
 
 Possible values:
 
+- `pending`
 - `passed`
 - `passed_with_warnings`
 - `needs_revision`
@@ -814,6 +838,7 @@ Possible values:
 
 Possible values:
 
+- `pending`
 - `delivered`
 - `partially_delivered`
 - `blocked`
@@ -821,14 +846,17 @@ Possible values:
 
 ### 16.4 Cleanup Status
 
-Cleanup must distinguish:
+`cleanup_status` records the cleanup result.
 
-- Completed.
-- Partially completed.
-- Attempted but unverified.
-- Not required.
-- Unavailable.
-- Failed.
+Possible values:
+
+- `pending`
+- `completed`
+- `partially_completed`
+- `attempted_unverified`
+- `not_required`
+- `unavailable`
+- `failed`
 
 ActionLens must not claim secure deletion merely because a temporary file was removed.
 

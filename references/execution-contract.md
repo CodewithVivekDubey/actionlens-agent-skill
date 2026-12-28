@@ -421,7 +421,8 @@ Use qualitative confidence levels:
 
 - Confidence is not a statistical probability.
 - High confidence permits automatic progression.
-- Medium or low confidence requires clarification when the ambiguity materially affects analysis.
+- Medium confidence requires clarification only when ambiguity materially affects intent or analysis. Otherwise, state the assumption and proceed.
+- Low confidence requires clarification before proceeding with intent-dependent or workflow-specific analysis.
 - Preserve the original user request even after intent interpretation.
 
 ## 13. Stage 8 — Workflow Selection
@@ -557,6 +558,8 @@ When external verification has not been performed, findings must be presented as
 
 Convert relevant findings into practical next steps.
 
+Action items may be generated and presented in the response without being saved to persistent storage. Generating or presenting action items does not itself authorize persistent storage.
+
 ### Recommendation Categories
 
 - Immediate Action.
@@ -594,7 +597,10 @@ Each action item should support:
 - Recommendations must connect to relevant findings.
 - Do not invent deadlines.
 - Unverified recommendations must be labeled.
+- Require an explicit user request before saving action items to persistent storage.
+- A request to analyze a document or generate recommendations does not authorize persistent storage.
 - User confirmation is required before marking an action completed.
+- External actions require separate authorization.
 - The user's original objective takes priority.
 - Sensitive-domain limitations must be disclosed where relevant.
 
@@ -634,9 +640,17 @@ Potential future formats include:
 
 A format must not be advertised as supported until it is implemented and tested.
 
-### Generation Status
+### Generation Statuses
 
 Record `generation_status` separately from inspection and delivery statuses.
+
+Possible values:
+
+- `pending`
+- `generated`
+- `partially_generated`
+- `failed`
+- `blocked`
 
 Output generation must not imply successful inspection or delivery.
 
@@ -667,6 +681,7 @@ Inspect the generated report before releasing it to the user.
 
 ### Inspection Statuses
 
+- `pending`
 - `passed`
 - `passed_with_warnings`
 - `needs_revision`
@@ -690,6 +705,7 @@ Deliver the inspected report to the user.
 
 ### Delivery Statuses
 
+- `pending`
 - `delivered`
 - `partially_delivered`
 - `blocked`
@@ -730,6 +746,7 @@ Perform appropriate cleanup after processing and accurately report cleanup limit
 
 ### Cleanup Statuses
 
+- `pending`
 - `completed`
 - `partially_completed`
 - `attempted_unverified`

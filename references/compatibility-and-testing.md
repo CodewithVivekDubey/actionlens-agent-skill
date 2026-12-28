@@ -240,7 +240,8 @@ Testing must verify:
 - Document content contributes to workflow selection.
 - Format alone does not determine the workflow.
 - High-confidence selections can proceed automatically.
-- Medium- and low-confidence selections request clarification.
+- Medium-confidence selections request clarification when ambiguity materially affects workflow selection; otherwise, proceed with a stated assumption.
+- Low-confidence selections request clarification before workflow-specific analysis.
 - Exactly one primary workflow is selected.
 - Optional supporting workflows are used only when justified.
 - Selection reasons are preserved.
