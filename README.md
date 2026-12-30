@@ -15,7 +15,6 @@ These capabilities represent the overall project scope. Some are implemented in 
 - Intent-aware document analysis.
 - Ten specialized analysis workflows.
 - Support for multiple document formats.
-- Native-first document reading with intelligent extraction fallback.
 - Structured, evidence-based findings.
 - Missing information and contradiction detection.
 - Evidence validation and source traceability.
@@ -55,12 +54,12 @@ The current Python extraction engine supports seven formats:
 | Format | Support | Notes |
 |---|---|---|
 | PDF | Supported | Text extraction; scanned PDFs may require OCR |
-| DOCX | Supported | Paragraph and table extraction |
+| DOCX | Supported | Body paragraphs, tables, and available section headers/footers |
 | TXT | Supported | Plain-text extraction |
 | MD | Supported | Markdown text extraction |
 | XLSX | Supported | Multiple sheets and cell references |
 | CSV | Supported | Structured row and column extraction |
-| PPTX | Supported | Slide text and table extraction |
+| PPTX | Supported | Slide text/tables, shape-level references, and unsupported-shape reporting |
 | JPG / PNG | Not supported by Python extractor | Native host capabilities may vary |
 
 ### Extraction Limits
@@ -74,7 +73,7 @@ The current Python extraction engine supports seven formats:
 - No OCR for scanned PDFs.
 - No OCR for embedded DOCX images.
 - No guaranteed access to calculated cached values in XLSX files.
-- No extraction of PPTX images, charts, speaker notes, or visual layouts.
+- Recognized PPTX image, chart, diagram, media, and other unsupported shapes are reported, but their visual or embedded content is not interpreted. Speaker notes and visual layouts are not extracted.
 - CSV formatting and visual presentation are not preserved.
 
 Native document-reading capabilities may support additional content depending on the host environment. Native host support and Python extractor support are separate capabilities.
@@ -99,7 +98,7 @@ ActionLens is designed around a structured 15-stage execution contract:
 14. Final Output Delivery
 15. Cleanup & Session Closure
 
-The fifteen stages describe the intended execution contract. The complete automated pipeline and orchestration are not yet fully implemented.
+The fifteen stages describe the intended execution contract. A partial executable runtime pipeline is available through `run_actionlens_runtime()`. It coordinates document preparation, workflow handling through a HostAdapter, output generation and inspection, authorization-gated delivery, and registered-resource cleanup. It does not automate all fifteen stages, and host-dependent operations require a configured adapter.
 
 ### Document Access Strategy
 
@@ -152,26 +151,34 @@ When using a chat-based AI assistant, document content may be processed by the A
 
 ActionLens does not control the provider's internal data handling, retention, or deletion policies. Users should review the privacy policies and controls of their chosen host.
 
-Security architecture is defined, but not every proposed security safeguard has been implemented or independently verified.
+Security controls have different implementation and verification levels. The following status distinguishes tested package behavior from runtime integration and external-host limitations.
 
 ### Security Implementation Status
 
-**Currently Implemented:**
-- File existence and type validation.
-- File size and format signature checks.
-- Office archive integrity checks.
-- Encrypted document detection.
-- Required document structure validation.
+**Implemented and Tested:**
+- File existence, type, size and format-signature validation.
+- Office archive integrity and encrypted-document checks.
+- Selected-pattern sensitive-data scanning with documented coverage limits.
+- Heuristic prompt-injection scanning; prevention is not implemented.
+- Risk assessment and pause/resume lifecycle records.
+- Extracted-text redaction helper; original files and embedded metadata are not modified.
+- Structured security monitoring helpers and bounded events.
 
-**Architecture Defined — Implementation Pending:**
-- Sensitive information detection and risk classification.
-- Prompt-injection detection and protection.
-- Sensitive data redaction and restriction.
-- Output privacy inspection.
-- Comprehensive temporary data cleanup.
-- Security monitoring across all execution stages.
+**Integrated into the Tested Runtime Pipeline:**
+- Sensitive-data and prompt-injection scanning during document preparation.
+- High/critical findings and scanner failures gate downstream host classification and workflow execution.
+- Explicit authorization and eligibility checks before output delivery.
+- Registered ActionLens-owned temporary-resource cleanup workflow with host-reported verification requirements.
 
-Only implemented and verified controls should be treated as active protections.
+**Remaining or Host-Dependent:**
+- Complete sensitive-data detection and automatic extracted-content redaction.
+- Prompt-injection prevention and host-level tool-execution enforcement.
+- Provider upload and runtime network-transfer enforcement.
+- Automatic content-based output privacy scanning.
+- Persistent workflow-wide security monitoring.
+- Actual host cleanup integration and secure deletion.
+
+Test-adapter verification does not establish production Gemini, Claude or other provider integration. Only controls verified at the relevant execution layer should be represented as operational.
 
 ## System Requirements
 
@@ -187,7 +194,8 @@ Requirements depend on the execution environment.
 ### Coding / Agent Environments
 
 - Compatible AI agent or coding environment.
-- Python 3.14.4 (development environment) or Python 3.13.5 (validated execution environment) for Python-based extraction.
+- CPython 3.14.4 is the currently verified development environment and the environment used for the latest full regression run.
+- CPython 3.13.5 has historical exact-script execution evidence for PPTX and Markdown. This earlier result does not establish compatibility of the current working-tree script or a full regression run on Python 3.13.5; see `references/compatibility-and-testing.md`.
 - Local file access.
 - Required Python dependencies.
 
@@ -200,7 +208,7 @@ The current extraction engine uses:
 - `openpyxl==3.1.5`
 - `python-pptx==1.0.2`
 
-All four third-party dependencies are currently required by the Python extraction script because they are imported at module level.
+Format libraries use guarded imports. Missing or failed imports are recorded and returned as structured dependency errors when that format is processed.
 
 Python execution is not mandatory when native document reading or pasted text is sufficient.
 
@@ -230,6 +238,28 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+For development and automated testing, install the additional dependencies:
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+This file includes the runtime requirements and adds `jsonschema[format]` for schema-validation tests and `reportlab` for PDF test-document generation. These are development/test dependencies, not additional extraction runtime requirements.
+
+### Run the Automated Test Suite
+
+From the repository root:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+To inspect the current test environment:
+
+```bash
+python scripts/test_environment.py
+```
+
 ### 4. Run the Extraction Script
 
 ```bash
@@ -242,7 +272,10 @@ python scripts/extract_document.py path/to/document.pdf
 python scripts/extract_document.py --help
 ```
 
-The extraction script produces structured JSON output.
+The standalone extraction CLI accepts one supported document file path as
+input and writes the extraction result as a structured JSON object to standard
+output (`stdout`). JSON is the CLI's output format; `.json` files are not a
+supported input document format.
 
 Dependency installation and script execution depend on the host environment and its permissions.
 
@@ -279,9 +312,17 @@ actionlens-agent-skill/
 ├── README.md
 ├── SKILL.md
 ├── requirements.txt
-│
+├── requirements-dev.txt
+├── shared-context.schema.json
+├── schemas/
+│   └── shared-context.schema.json
 ├── scripts/
-│   └── extract_document.py
+│   ├── extract_document.py
+│   ├── runtime_context.py
+│   ├── runtime_capabilities.py
+│   ├── runtime_adapters.py
+│   ├── runtime_orchestrator.py
+│   └── security, lifecycle and validation helpers
 │
 ├── workflows/
 │   ├── student-opportunity.md
@@ -297,7 +338,11 @@ actionlens-agent-skill/
 │
 ├── tests/
 │   ├── create_test_documents.py
-│   └── test_extract_document.py
+│   ├── test_extract_document.py
+│   ├── test_runtime_*.py
+│   ├── test_security_*.py
+│   ├── test_*_lifecycle.py
+│   └── fixtures/
 │
 └── references/
     ├── system-requirements.md
@@ -314,37 +359,40 @@ actionlens-agent-skill/
 
 ActionLens is under active development.
 
-### Completed
+### Implemented and Tested
 
-- Initial Agent Skill structure.
-- Ten specialized workflow definition files.
-- Python document extraction engine.
-- Support for seven document formats.
-- File validation and basic security checks.
-- Standalone JSON command-line interface.
-- Automated extraction and CLI tests.
+- Ten workflow instruction files.
+- Python extraction engine supporting seven document formats.
+- File validation and standalone extraction CLI.
+- Shared Context runtime with 18 schema-validated sections.
+- Local runtime capability detection.
+- Partial executable pipeline through `run_actionlens_runtime()`.
+- Runtime security scanning and risk gates with documented limitations.
+- Host-adapter contracts for workflow execution, output, delivery and cleanup.
+- Runtime and package-level regression tests.
+- Independent selected-pattern privacy scanning of generated report text; sensitive or unscannable output blocks inspection and delivery.
+- Native-first document-reading attempt through the host adapter, with controlled Python fallback; explicit host denial prevents fallback.
+- Host-adapter error and warning diagnostics sanitized before entering runtime records.
 
-### Architecture Designed
+Latest canonical regression:
+- Command: `python -m unittest discover -s tests -v`
+- Result: 467 passed, 0 failures, 0 errors.
+- Environment: WSL/Linux, CPython 3.14.4.
+- Date: 2026-12-30.
 
-- Hybrid capability detection.
-- Native-first document access with intelligent fallback.
-- Shared Context architecture.
-- Fifteen-stage execution contract.
-- Evidence mapping and validation.
-- Missing information and contradiction detection.
-- Recommendations and action-item architecture.
-- Security and privacy architecture.
+Tests use test adapters; production Gemini and Claude integration is not verified.
 
-### In Progress
+### Further Implementation and Integration Pending
 
-- Further integration and refinement of main skill instructions.
-- Complete execution pipeline implementation.
-- Shared Context implementation.
-- Workflow orchestration.
-- Evidence validation implementation.
-- Security safeguard implementation.
-- Host compatibility testing.
-- Documentation refinement and consistency review.
+- Native-first document access and intelligent fallback.
+- Complete automation of all fifteen execution stages.
+- Autonomous evidence validation and complete recommendation processing.
+- Independent multi-document workflow isolation.
+- Comprehensive output privacy scanning and original-file redaction.
+- Prompt-injection prevention and host-level tool enforcement.
+- Provider upload integration and persistent security monitoring.
+- Production host adapters and host-specific compatibility verification.
+- Actual host cleanup integration and secure deletion.
 
 Designed architecture does not necessarily indicate implemented functionality.
 

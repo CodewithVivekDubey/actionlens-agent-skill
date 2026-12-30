@@ -211,6 +211,13 @@ A capability assessment stored in the shared context.
 - One unavailable capability must not automatically invalidate other methods.
 - Do not silently install missing dependencies.
 - Do not claim a capability exists merely because a platform name suggests it.
+- Capability availability is not proof of successful document access or execution.
+- `host_capabilities` records independently assessed host capabilities.
+- The per-document `access` record records the method actually used and its outcome.
+- A capability marked `available` may still produce a failed access attempt.
+- Check local file access, Python execution, and required dependencies independently.
+- Never silently install missing dependencies; obtain user consent before optional installation.
+- If installation is unavailable or declined, consider another safe method or stop with an explicit limitation.
 
 ## 7. Stage 3 — Security and Privacy Checks
 
@@ -251,6 +258,33 @@ Post-access security checks are performed after Stage 5.
 
 Security monitoring remains active throughout subsequent stages.
 
+### Provider Processing Boundary (MC-11)
+
+Before an ActionLens-controlled external-provider transfer is represented as
+initiated, the provider-processing lifecycle record must show:
+
+1. Disclosure was presented and acknowledged.
+2. Sensitive-data assessment was completed before transfer.
+3. The processing route and transfer-control boundary are recorded.
+
+The lifecycle helper validates these recorded conditions. It is not an upload
+adapter or runtime network gate. No provider upload implementation is supplied
+by this lifecycle helper.
+
+For host-managed processing, ActionLens may not control whether or when the
+host transmits document content. Record the known route, control boundary,
+warnings, and limitations without claiming that ActionLens blocked or
+authorized the host operation.
+
+Do not interpret a disclosure acknowledgement as legal consent. Do not infer
+that sensitive-data detection occurred merely because an assessment status
+was recorded. A completed transfer requires a completion timestamp and
+supporting evidence reference.
+
+Preserve failed, blocked, unavailable, and unverified outcomes rather than
+converting them into successful transfer claims.
+
+
 ## 8. Stage 4 — Document Access
 
 ### Purpose
@@ -283,6 +317,13 @@ Document content or an explicit access failure record.
 - Partial native reading may trigger Python fallback.
 - Document format alone must not determine the access method.
 - Never claim a document was accessed when only its filename or metadata was visible.
+- Evaluate applicable security restrictions before selecting or attempting an access method.
+- Never use fallback to bypass a security restriction or processing block.
+- Assess content sufficiency against the user's actual analysis objective.
+- Partial native content may trigger Python fallback only when file access, Python, dependencies, and security requirements permit it.
+- Use pasted text only when the user has actually supplied the content.
+- Record the actual per-document access method, outcome, partial-access state, and limitations.
+- If no safe method provides content, record the access limitation rather than claiming analysis success.
 
 ## 9. Stage 5 — Content Extraction
 
@@ -654,6 +695,22 @@ Possible values:
 
 Output generation must not imply successful inspection or delivery.
 
+### Generation Outcome Requirements
+
+- `pending` requires null `output_type` and `generated_at`.
+- `generated` and `partially_generated` require an actual output type and
+  generation timestamp.
+- `partially_generated` requires non-empty `missing_sections` and
+  `limitations_disclosed`.
+- `failed` and `blocked` require a non-empty failure reason and at least one
+  existing error ID in `generation_error_ids`.
+- Failure and blocked states must not claim a generated output format or
+  generation timestamp.
+
+Error references must resolve against `errors.items`. An output format must
+not be represented as supported solely because it appears in the schema enum.
+
+
 ## 18. Stage 13 — Output Inspection
 
 ### Purpose
@@ -697,6 +754,24 @@ Inspect the generated report before releasing it to the user.
 
 Record `inspection_status` independently from `generation_status`.
 
+### Inspection History and Retry Requirements
+
+Append each inspection attempt to `inspection_history` with its unique ID,
+sequential number, timestamp, trigger, outcome, quality checks, privacy
+checks, detected issues, required corrections, and limitations.
+
+Do not overwrite previous attempts. Enforce the configured maximum attempt
+count and stop when that limit is reached.
+
+Record correction application events in `correction_history`. An applied or
+partially applied material claim/evidence change must invoke the MC-06 finding
+revalidation helper. Non-material corrections must not claim evidence
+revalidation.
+
+A subsequent inspection must be recorded as a new attempt. A correction or
+inspection failure must never be silently converted into a passing result.
+
+
 ## 19. Stage 14 — Final Output Delivery
 
 ### Purpose
@@ -729,16 +804,50 @@ Deliver the inspected report to the user.
 
 Record `delivery_status` independently.
 
+### Delivery Gate and Confirmation Requirements
+
+Before confirming delivery, verify that:
+
+- Generation is `generated` or `partially_generated`.
+- The latest inspection record matches the current inspection status and is
+  `passed` or `passed_with_warnings`.
+- No reinspection is outstanding.
+- No failed or partially applied correction remains unresolved.
+- No finding remains in `needs_revalidation`.
+
+Append a delivery confirmation containing a unique confirmation ID,
+confirmation timestamp, delivery method, and evidence reference.
+
+For `partially_delivered`, record non-empty `undelivered_sections`.
+For `delivered`, the undelivered-section list must be empty.
+
+A recorded package confirmation is not proof of external delivery unless the
+host runtime actually performs and verifies that delivery.
+
+
 ## 20. Stage 15 — Cleanup and Session Closure
 
 ### Purpose
 
-Perform appropriate cleanup after processing and accurately report cleanup limitations.
+Perform appropriate cleanup after processing and accurately record the
+outcome and limitations of each cleanup operation.
 
 ### Cleanup Responsibilities
 
-- Remove temporary files when appropriate.
-- Remove unnecessary temporary copies.
+Each cleanup resource maintains append-only `attempt_history` and separate
+`verification_history` records. Attempts and verification records must remain
+distinct and must be linked by their respective unique identifiers.
+
+- Track temporary files, temporary copies, and processing data as individual
+  resources within their respective cleanup groups.
+- Record each actual cleanup attempt; do not invent attempts for operations
+  that were not performed.
+- Append a unique attempt ID and sequential attempt number, timestamp,
+  operation, method, result, details, and optional error reference.
+- Record verification separately from the attempt itself.
+- Tie each verification to the latest attempt for that resource.
+- Require an evidence reference when verification is reported as `verified`.
+- Aggregate overall cleanup status from the individual resource outcomes.
 - Avoid retaining raw document content unnecessarily.
 - Keep sensitive information out of logs.
 - Preserve only necessary session context.
@@ -754,12 +863,25 @@ Perform appropriate cleanup after processing and accurately report cleanup limit
 - `unavailable`
 - `failed`
 
+### Attempt and Verification Records
+
+Attempt results are `succeeded`, `partially_succeeded`, `failed`, and
+`unavailable`. Verification statuses are `verified`, `not_verified`, and
+`unavailable`.
+
+A successful attempt is not proof of verified cleanup. A verified successful
+attempt may be recorded as `completed`; verified partial cleanup is
+`partially_completed`. Failed or unavailable attempts must not be promoted
+to completed.
+
 ### Rules
 
-- Do not claim secure deletion without verification.
-- Normal file deletion does not guarantee secure erasure.
+- Do not claim secure deletion without evidence that supports that specific
+  claim. Normal file deletion does not guarantee secure erasure.
 - Do not claim deletion of data already transmitted to an external AI provider.
-- Provider retention and deletion depend on the provider's policies and controls.
+- Provider retention and deletion depend on provider policies and controls.
+- Provider retention disclosure is not a record of ActionLens-controlled
+  resource cleanup.
 - Record cleanup limitations honestly.
 
 ## 21. Multi-Document Processing
@@ -848,19 +970,109 @@ If a required stage fails, later stages must not silently assume that it succeed
 
 This execution contract describes the agreed ActionLens architecture and intended agent behavior.
 
-The following distinction applies:
+The following implementation and verification distinctions apply:
 
 - The standalone document extraction engine is implemented and tested for seven formats.
-- The main `SKILL.md` contains the agent instructions and execution architecture.
-- The detailed shared-context schema is documented separately.
-- The complete 15-stage runtime orchestration is not yet implemented as a unified executable engine.
-- Security capabilities beyond currently implemented file-level checks remain pending implementation and verification.
-- Host compatibility must be established through individual environment tests.
+- The main `SKILL.md` contains the agent instructions and conceptual fifteen-stage execution architecture.
+- The 18-section Shared Context runtime is implemented in `scripts/runtime_context.py`, with schema validation and guarded updates.
+- Runtime capability detection is implemented in `scripts/runtime_capabilities.py`; its results describe capabilities detected in the current local environment and do not establish external-host compatibility.
+- `scripts/runtime_orchestrator.py` provides a unified callable pipeline through `run_actionlens_runtime()`. It coordinates document preparation, intent and workflow handling, output generation and inspection, authorization-gated delivery, registered-resource cleanup, and final integrity checks.
+- The implemented pipeline is a partial executable runtime, not an automated implementation of every stage in the fifteen-stage contract. Native-first document access, intelligent access fallback, autonomous claim-to-source evidence validation, and complete recommendation processing are not established by this runtime.
+- Runtime workflow classification and execution, output generation and inspection, delivery, and cleanup depend on a configured `HostAdapter`. The default `BaseHostAdapter` reports unavailable operations; no provider-specific Gemini or Claude adapter is supplied or verified by this package.
+- Runtime document preparation invokes selected-pattern sensitive-data scanning and heuristic prompt-injection scanning. High/critical findings and scanner failures gate downstream host operations in the tested pipeline. Detection coverage is incomplete; this does not constitute prompt-injection prevention or proof that an already-running external process or provider has been stopped.
+- Runtime output lifecycle checks enforce generation, inspection, and delivery eligibility contracts. Automatic content-based privacy scanning of generated output is not established.
+- Cleanup uses an explicit registry of ActionLens-owned temporary resources and requires host-reported verification. Actual cleanup depends on a configured host adapter; secure deletion is not claimed.
+- The MC-11 provider-processing helper validates lifecycle records; it does not execute provider uploads or enforce host-controlled transfers.
+- Persistent monitoring, provider upload integration, runtime transfer enforcement, original-file redaction, and production host compatibility remain unverified or unimplemented.
+- The canonical regression command `python -m unittest discover -s tests -v` completed with 450 tests passing, zero failures, and zero errors on 2026-12-30 in the WSL/Linux CPython 3.14.4 environment. This verifies the tested package behavior; it does not establish production provider integration.
 
-Documentation must not be used as evidence that a runtime feature is implemented.
+Documentation must not be used as evidence that a runtime feature is implemented. Implementation claims must be supported by the corresponding code, tests, and host-specific verification.
 
 ---
 
 **Document:** ActionLens Execution Contract
 **Status:** Architecture finalized; documentation draft
 **Related Documents:** `SKILL.md`, `references/system-requirements.md`, `references/architecture.md`, `references/shared-context-schema.md`
+
+## MC-06 — Finding Revalidation Gate
+
+Before delivery, findings marked `needs_revalidation` must be revalidated
+against their current claim snapshots and current evidence references.
+Any dependent findings invalidated by a material correction must also be
+revalidated.
+
+The runtime must preserve previous validation attempts and revalidation
+events. A schema-valid finding is not automatically operationally revalidated.
+The package helper supplies the lifecycle operations; runtime orchestration
+must invoke and persist them before this behavior can be considered live.
+
+## MC-07 — Recommendation and Action Lifecycle
+
+Validate every recommendation and action item's `related_findings` against
+the finding records in the current Shared Context.
+
+Action transitions must follow the defined lifecycle. Completion requires
+user confirmation. A blocked action may be reopened only after its blocker
+is resolved. Completed actions are terminal under this lifecycle contract.
+
+User confirmation, external execution authorization, and external execution
+verification are distinct facts. Do not infer one from another.
+
+Action generation and presentation do not authorize persistent saving.
+The existing explicit persistence authorization contract remains mandatory.
+The package helper does not itself execute external actions or persist tasks.
+
+## MC-08 — Workflow Loading and Execution Evidence
+
+A selected workflow must have a recorded selection reason and a primary
+workflow run record. Supporting workflow records must match the selected
+supporting-workflow list.
+
+Record instruction loading separately from actual execution. A loaded
+instruction reference proves only that the instructions were made available;
+it does not prove the workflow was followed. Record execution status and
+execution evidence independently.
+
+Low-confidence intent or workflow selection must not silently proceed.
+Clarification state must be reflected in the request, including a focused
+question. The package validator checks consistency but does not implement
+the complete automated workflow orchestrator.
+
+## MC-12 — Security Assessment and Lifecycle Implementation
+
+The package provides the following stage-supporting helpers:
+
+- After content becomes accessible, call `scan_sensitive_data(content, document_id)` and `scan_prompt_injection(content, document_id)` as applicable.
+- When text sanitization is appropriate, call `redact_sensitive_data(content, document_id)` and preserve its verification result and limitations.
+- Record risk transitions and pause/resume authorization using `scripts/security_lifecycle.py`.
+- Preserve finding IDs, document IDs, impact scope, evidence references, user authorization, and reassessment history in shared context.
+
+Detection does not itself prevent an embedded instruction from influencing a model. The prompt-injection scanner explicitly reports prevention as `not_implemented` and execution enforcement as `not_performed`.
+
+The lifecycle helper records a paused processing state but does not itself control an orchestrator. A runtime caller must enforce the state before performing further protected operations. Do not equate a recorded pause with a technically enforced stop.
+
+<!-- MC-13: SECURITY MONITORING -->
+## MC-13 — Monitoring Event and Control Evidence Contract
+
+The security monitoring record contains two collections:
+
+- `events`: bounded security event records.
+- `control_evidence`: implementation and test evidence records.
+
+Events use controlled event types, severity values and outcomes. Timestamps
+must include timezone information. Optional document and control references
+must be safe opaque identifiers.
+
+Control evidence separates implementation status from test status. A
+passing test status requires at least one evidence reference. Limitations
+are represented by controlled codes rather than arbitrary sensitive text.
+
+The append helpers return copied records and reject duplicate identifiers.
+The logging helper accepts a caller-supplied logger and emits structured
+JSON without configuring handlers or persistent destinations.
+
+The shared-context schema requires `security.monitoring` and validates
+both event and control-evidence structures.
+
+These contracts define package-level behavior. They do not establish
+automatic workflow invocation or durable monitoring storage.

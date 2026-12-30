@@ -27,6 +27,11 @@ The current Python extraction engine supports seven formats.
 
 These formats have been implemented in the extraction engine. Their support does not guarantee perfect extraction of every document structure or embedded object.
 
+The standalone extraction CLI accepts a file in one of these seven formats and
+prints its structured extraction result as JSON to standard output (`stdout`).
+This describes the CLI's output format, not JSON document input support:
+`.json` is not a supported input extension.
+
 ## 3. PDF Documents
 
 ### 3.1 Extraction Capabilities
@@ -73,7 +78,7 @@ Supported content includes:
 - Complex formatting may not be preserved.
 - Text inside images may not be extracted.
 - Embedded objects may remain inaccessible.
-- Headers, footers and advanced layout features may require additional handling.
+- Available section headers and footers are extracted, including default, first-page, and even-page variants where present. Complex formatting, comments, and tracked changes are not guaranteed to be fully represented.
 - Comments and tracked changes are not guaranteed to be fully represented.
 
 ### 4.3 Source References
@@ -83,6 +88,7 @@ References should identify:
 - Paragraph numbers.
 - Table numbers.
 - Row and cell locations.
+- Header/footer section, part, and variant where extracted.
 
 ## 5. Text Documents
 
@@ -94,7 +100,7 @@ Supported content includes readable text and line-based organization.
 
 Potential limitations include:
 
-- Character encoding issues.
+- UTF-8/UTF-8-SIG is preferred; CP1252 and Latin-1 fallbacks are recorded when required.
 - Inconsistent line endings.
 - Binary or malformed content.
 
@@ -115,7 +121,7 @@ Supported content includes:
 
 The extractor does not guarantee rendering or interpretation of every Markdown extension.
 
-Source references should use headings or line numbers.
+Source references include line numbers and, for Markdown, the most recent heading when available.
 
 ## 6. Excel Documents
 
@@ -133,8 +139,8 @@ Supported content includes:
 
 ### 6.2 Limitations
 
-- Formula calculation is not performed by openpyxl.
-- Cached formula results may be missing or outdated.
+- Formula cells are extracted as formula text; the current extractor does not calculate formulas.
+- Cached formula results are not read or verified by the current extractor.
 - External data connections may not be available.
 - Charts and visualizations may not be fully represented.
 - Complex formatting may not be preserved.
@@ -168,10 +174,10 @@ Supported content includes:
 
 ### 7.2 Limitations
 
-- Delimiter differences may affect parsing.
-- Encoding problems may affect text.
+- The extractor attempts comma, semicolon, tab, and pipe delimiter detection; uncertain detection falls back to comma with a warning.
+- UTF-8/UTF-8-SIG is preferred, with recorded CP1252/Latin-1 fallback when required.
 - Missing or inconsistent headers may complicate interpretation.
-- Large datasets may require selective processing.
+- The current extractor does not silently omit rows through a separate row-count limit; file-size and resource limits still apply.
 - CSV files do not preserve spreadsheet formatting or formulas.
 
 ### 7.3 Source References
@@ -205,35 +211,60 @@ Supported content includes:
 References should identify:
 
 - Slide number.
-- Text block or shape where possible.
+- Shape index, shape name, and shape type for extracted or recognized unsupported shapes.
 - Table and cell locations where applicable.
 
 ## 9. Document Access Methods
 
-ActionLens supports two primary access methods.
+ActionLens supports three document content access methods:
+
+1. Native AI host document reading.
+2. Python extraction using authorized local file access.
+3. User-provided pasted text.
+
+Local file access is a prerequisite for Python extraction. It is a host
+capability, not a separate document-content access method.
+
+Select the safest method that provides sufficient content for the user's
+requested analysis. Access selection must consider security restrictions,
+actual content availability, completeness, and required capabilities.
 
 ### 9.1 Native Document Reading
 
 Use native reading when:
 
-- The host exposes document content.
-- The content is accessible.
-- The available content is sufficient for the requested analysis.
+- The host exposes actual document content.
+- The content is accessible and sufficiently complete for the requested analysis.
+- Applicable security checks permit processing.
 
-Native reading may support formats beyond those implemented in the Python extractor, depending on the host.
-
-Such support must not be assumed without verification.
+Native reading may support formats beyond those implemented in the Python
+extractor, depending on the host. Such support must not be assumed without
+verification.
 
 ### 9.2 Python Extraction
 
 Use Python extraction when:
 
 - Native reading is unavailable or insufficient.
-- Local file access is available.
+- Access to the specific user-authorized local file is available.
 - Python execution is available.
-- Required dependencies are available.
+- All required dependencies are available.
+- File validation and applicable security checks permit processing.
 
-The standalone extraction script must be used according to its documented interface.
+The standalone extraction script must be used according to its documented
+interface. Dependency availability alone does not establish successful
+script execution or successful document access.
+
+### 9.3 User-Provided Pasted Text
+
+Use pasted text when the user explicitly supplies document content and
+native reading or Python extraction is unavailable or insufficient.
+
+- Analyze only the content actually supplied.
+- Preserve the user's original analysis objective.
+- Disclose when the supplied text may represent only part of the source.
+- Do not claim that the complete original document was accessed unless
+  that is established by evidence.
 
 ## 10. Extraction Requirements
 
@@ -283,9 +314,15 @@ Examples include:
 
 ActionLens must distinguish:
 
-- Fully accessible content.
-- Partially accessible content.
-- Inaccessible content.
+- Fully accessible content: all content within the intended analysis scope is available for processing.
+- Partially accessible content: some content is available, but one or more portions cannot be accessed or extracted.
+- Inaccessible content: no usable content is available for the intended analysis.
+
+An unsupported parent document format is a format-support outcome, not partially accessible content: the document cannot be processed through the current supported extraction path.
+
+By contrast, when a supported parent document contains an unsupported or inaccessible embedded element, classify the document as partially accessible if other usable content remains. Classify it as inaccessible when no usable content remains for the intended analysis.
+
+Accessibility describes content availability; processing status describes the outcome of a processing stage. Record both where applicable, and do not use "unsupported format", "partially accessible", and "inaccessible" interchangeably.
 
 It must never claim complete document analysis when only part of the content was available.
 
@@ -367,9 +404,9 @@ The standalone extraction engine currently supports:
 - CSV.
 - PPTX.
 
-Automated extraction tests currently pass 42 test cases.
+At Phase D verification on 2026-12-30, `python -m unittest tests.test_extract_document -v` passed 74 extraction and CLI tests. The latest canonical full-project regression passed 359 tests with 0 failures and 0 errors in 19.174 seconds on 2026-12-30.
 
-### Architecture Defined; Additional Integration Pending
+### Architecture Defined and Future Capabilities; Integration Pending
 
 - Native-first document access.
 - Intelligent fallback.

@@ -1,0 +1,4670 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:actionlens:shared-context-schema:1.0.0",
+  "title": "ActionLens Shared Context",
+  "description": "Structural contract for the ActionLens single shared-context object. Cross-record referential integrity, stage ownership, lifecycle transitions, aggregate calculations, and append-only audit history must additionally be enforced by the runtime layer.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "session",
+    "request",
+    "documents",
+    "host_capabilities",
+    "security",
+    "access",
+    "extraction",
+    "validation",
+    "intent",
+    "workflow",
+    "analysis",
+    "evidence",
+    "recommendations",
+    "output",
+    "inspection",
+    "delivery",
+    "cleanup",
+    "errors"
+  ],
+  "properties": {
+    "session": {
+      "$ref": "#/$defs/session"
+    },
+    "request": {
+      "$ref": "#/$defs/request"
+    },
+    "documents": {
+      "$ref": "#/$defs/documents"
+    },
+    "host_capabilities": {
+      "$ref": "#/$defs/host_capabilities"
+    },
+    "security": {
+      "$ref": "#/$defs/security"
+    },
+    "access": {
+      "$ref": "#/$defs/access"
+    },
+    "extraction": {
+      "$ref": "#/$defs/extraction"
+    },
+    "validation": {
+      "$ref": "#/$defs/validation"
+    },
+    "intent": {
+      "$ref": "#/$defs/intent"
+    },
+    "workflow": {
+      "$ref": "#/$defs/workflow"
+    },
+    "analysis": {
+      "$ref": "#/$defs/analysis"
+    },
+    "evidence": {
+      "$ref": "#/$defs/evidence"
+    },
+    "recommendations": {
+      "$ref": "#/$defs/recommendations"
+    },
+    "output": {
+      "$ref": "#/$defs/output"
+    },
+    "inspection": {
+      "$ref": "#/$defs/inspection"
+    },
+    "delivery": {
+      "$ref": "#/$defs/delivery"
+    },
+    "cleanup": {
+      "$ref": "#/$defs/cleanup"
+    },
+    "errors": {
+      "$ref": "#/$defs/errors"
+    }
+  },
+  "$defs": {
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stringArray": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "nullableString": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "confidence": {
+      "type": "string",
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "sessionStatus": {
+      "type": "string",
+      "enum": [
+        "initialized",
+        "in_progress",
+        "completed",
+        "partially_completed",
+        "blocked",
+        "failed"
+      ]
+    },
+    "assessmentStatus": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "passed",
+        "passed_with_warnings",
+        "needs_review",
+        "blocked",
+        "failed",
+        "unavailable"
+      ]
+    },
+    "riskLevel": {
+      "type": "string",
+      "enum": [
+        "standard",
+        "elevated",
+        "high",
+        "critical",
+        "unknown"
+      ]
+    },
+    "sourceReference": {
+      "type": "object",
+      "description": "A location in the originating document. The location object should use format-specific coordinates; the runtime must verify that document_id matches the source document.",
+      "required": [
+        "reference_id",
+        "document_id",
+        "location_type",
+        "location"
+      ],
+      "properties": {
+        "reference_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "document_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "location_type": {
+          "type": "string",
+          "enum": [
+            "page",
+            "paragraph",
+            "table",
+            "cell",
+            "row",
+            "column",
+            "slide",
+            "line",
+            "section"
+          ]
+        },
+        "location": {
+          "type": "object",
+          "description": "Format-specific location coordinates, such as page number, paragraph/table/cell, sheet and cell, slide/shape, or line range.",
+          "additionalProperties": true
+        },
+        "excerpt_reference": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "additionalProperties": false
+    },
+    "session": {
+      "type": "object",
+      "required": [
+        "session_id",
+        "created_at",
+        "updated_at",
+        "status",
+        "language"
+      ],
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "$ref": "#/$defs/sessionStatus"
+        },
+        "language": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "required": [
+        "original_request",
+        "additional_instructions",
+        "preferred_output",
+        "preferred_language",
+        "constraints",
+        "clarification_required",
+        "clarification_questions"
+      ],
+      "properties": {
+        "original_request": {
+          "type": "string"
+        },
+        "additional_instructions": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "preferred_output": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "preferred_language": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "constraints": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "clarification_required": {
+          "type": "boolean"
+        },
+        "clarification_questions": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "clarification_required": {
+                "const": true
+              }
+            },
+            "required": [
+              "clarification_required"
+            ]
+          },
+          "then": {
+            "properties": {
+              "clarification_questions": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "documents": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/documentRecord"
+          }
+        },
+        "overall_status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "pending",
+            "processing",
+            "completed",
+            "partially_completed",
+            "failed",
+            "blocked",
+            null
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "documentRecord": {
+      "type": "object",
+      "required": [
+        "document_id",
+        "filename",
+        "format",
+        "size_bytes",
+        "source_type",
+        "processing_status",
+        "access_status",
+        "extraction_status",
+        "validation_status",
+        "security_status",
+        "limitations"
+      ],
+      "properties": {
+        "document_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "filename": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "format": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "size_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "source_type": {
+          "type": "string",
+          "enum": [
+            "uploaded_file",
+            "local_file",
+            "pasted_text",
+            "native_attachment",
+            "other"
+          ]
+        },
+        "processing_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "processing",
+            "completed",
+            "partially_completed",
+            "failed",
+            "blocked"
+          ]
+        },
+        "access_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "successful",
+            "partially_successful",
+            "failed",
+            "blocked"
+          ]
+        },
+        "extraction_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "successful",
+            "partially_successful",
+            "failed",
+            "not_required",
+            "blocked"
+          ]
+        },
+        "validation_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "valid",
+            "valid_with_warnings",
+            "invalid",
+            "partially_valid",
+            "not_required"
+          ]
+        },
+        "security_status": {
+          "$ref": "#/$defs/assessmentStatus"
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false
+    },
+    "capability": {
+      "type": "object",
+      "required": [
+        "state",
+        "verification_method",
+        "details"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "available",
+            "unavailable",
+            "unknown"
+          ]
+        },
+        "verification_method": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "details": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "additionalProperties": false
+    },
+    "host_capabilities": {
+      "type": "object",
+      "required": [
+        "native_document_reading",
+        "local_file_access",
+        "python_execution",
+        "required_dependencies"
+      ],
+      "properties": {
+        "native_document_reading": {
+          "$ref": "#/$defs/capability"
+        },
+        "local_file_access": {
+          "$ref": "#/$defs/capability"
+        },
+        "python_execution": {
+          "$ref": "#/$defs/capability"
+        },
+        "required_dependencies": {
+          "$ref": "#/$defs/capability"
+        }
+      },
+      "additionalProperties": false
+    },
+    "securityCheckItem": {
+      "type": "object",
+      "required": [
+        "document_id",
+        "check_status",
+        "checks",
+        "warnings",
+        "limitations"
+      ],
+      "properties": {
+        "document_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "check_status": {
+          "$ref": "#/$defs/assessmentStatus"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "warnings": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false
+    },
+    "securityCheckGroup": {
+      "type": "object",
+      "required": [
+        "overall_status",
+        "items"
+      ],
+      "properties": {
+        "overall_status": {
+          "$ref": "#/$defs/assessmentStatus"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/securityCheckItem"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "securityFinding": {
+      "type": "object",
+      "required": [
+        "finding_id",
+        "category",
+        "risk_level",
+        "confidence",
+        "description",
+        "recommended_action",
+        "status"
+      ],
+      "properties": {
+        "finding_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "document_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "document_ids": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "category": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "risk_level": {
+          "$ref": "#/$defs/riskLevel"
+        },
+        "confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "description": {
+          "type": "string"
+        },
+        "recommended_action": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "document_id"
+          ]
+        },
+        {
+          "required": [
+            "document_ids"
+          ]
+        }
+      ]
+    },
+    "security": {
+      "type": "object",
+      "required": [
+        "assessment_status",
+        "risk_level",
+        "pre_access_checks",
+        "post_access_checks",
+        "sensitive_data_findings",
+        "prompt_injection_findings",
+        "protections_applied",
+        "user_review_required",
+        "processing_restrictions",
+        "privacy_warnings",
+        "provider_processing",
+        "sensitive_data_assessments",
+        "prompt_injection_assessments",
+        "redaction_results",
+        "lifecycle",
+        "monitoring"
+      ],
+      "properties": {
+        "assessment_status": {
+          "$ref": "#/$defs/assessmentStatus"
+        },
+        "risk_level": {
+          "$ref": "#/$defs/riskLevel"
+        },
+        "pre_access_checks": {
+          "$ref": "#/$defs/securityCheckGroup"
+        },
+        "post_access_checks": {
+          "$ref": "#/$defs/securityCheckGroup"
+        },
+        "sensitive_data_findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/securityFinding"
+          }
+        },
+        "prompt_injection_findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/securityFinding"
+          }
+        },
+        "protections_applied": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "user_review_required": {
+          "type": "boolean"
+        },
+        "processing_restrictions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "privacy_warnings": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "provider_processing": {
+          "$ref": "#/$defs/providerProcessing"
+        },
+        "sensitive_data_assessments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sensitiveDataAssessment"
+          }
+        },
+        "prompt_injection_assessments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/promptInjectionAssessment"
+          }
+        },
+        "redaction_results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/textRedactionResult"
+          }
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/securityLifecycle"
+        },
+        "monitoring": {
+          "$ref": "#/$defs/securityMonitoring"
+        }
+      },
+      "additionalProperties": false
+    },
+    "accessRecord": {
+      "type": "object",
+      "required": [
+        "document_id",
+        "access_method",
+        "access_status",
+        "native_reading",
+        "python_access",
+        "pasted_text_access",
+        "partial_access",
+        "limitations",
+        "attempt_history"
+      ],
+      "properties": {
+        "document_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "access_method": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "native_reading",
+            "python_extraction",
+            "pasted_text",
+            "none",
+            null
+          ]
+        },
+        "access_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "successful",
+            "partially_successful",
+            "failed",
+            "blocked"
+          ]
+        },
+        "native_reading": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "python_access": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "pasted_text_access": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "partial_access": {
+          "type": "boolean"
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "attempt_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/accessAttempt"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "access": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/accessRecord"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "extractionRecord": {
+      "type": "object",
+      "required": [
+        "document_id",
+        "extraction_method",
+        "extraction_status",
+        "extracted_content_reference",
+        "content_structure",
+        "source_references",
+        "warnings",
+        "limitations",
+        "content_statistics"
+      ],
+      "properties": {
+        "document_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "extraction_method": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "extraction_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "successful",
+            "partially_successful",
+            "failed",
+            "not_required",
+            "blocked"
+          ]
+        },
+        "extracted_content_reference": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "content_structure": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "source_references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceReference"
+          }
+        },
+        "warnings": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "content_statistics": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "extraction": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/extractionRecord"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "validationRecord": {
+      "type": "object",
+      "required": [
+        "document_id",
+        "validation_status",
+        "content_accessible",
+        "empty_content",
+        "garbled_content_detected",
+        "duplicate_content_detected",
+        "incomplete_content_detected",
+        "structure_validation",
+        "reference_validation",
+        "warnings",
+        "limitations"
+      ],
+      "properties": {
+        "document_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "validation_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "valid",
+            "valid_with_warnings",
+            "invalid",
+            "partially_valid",
+            "not_required"
+          ]
+        },
+        "content_accessible": {
+          "type": "boolean"
+        },
+        "empty_content": {
+          "type": "boolean"
+        },
+        "garbled_content_detected": {
+          "type": "boolean"
+        },
+        "duplicate_content_detected": {
+          "type": "boolean"
+        },
+        "incomplete_content_detected": {
+          "type": "boolean"
+        },
+        "structure_validation": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "reference_validation": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "warnings": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false
+    },
+    "validation": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/validationRecord"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "intent": {
+      "type": "object",
+      "required": [
+        "user_objective",
+        "document_topic",
+        "intent_confidence",
+        "clarification_required",
+        "clarification_reason",
+        "clarification_response"
+      ],
+      "properties": {
+        "user_objective": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "document_topic": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "intent_confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "clarification_required": {
+          "type": "boolean"
+        },
+        "clarification_reason": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "clarification_response": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "clarification_history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "intent_confidence": {
+                "const": "low"
+              }
+            },
+            "required": [
+              "intent_confidence"
+            ]
+          },
+          "then": {
+            "properties": {
+              "clarification_required": {
+                "const": true
+              },
+              "clarification_reason": {
+                "$ref": "#/$defs/nonEmptyString"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clarification_required": {
+                "const": true
+              }
+            },
+            "required": [
+              "clarification_required"
+            ]
+          },
+          "then": {
+            "properties": {
+              "clarification_reason": {
+                "$ref": "#/$defs/nonEmptyString"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "workflow": {
+      "type": "object",
+      "required": [
+        "primary_workflow",
+        "supporting_workflows",
+        "selection_reason",
+        "selection_confidence",
+        "selection_status",
+        "workflow_instructions_reference",
+        "workflow_runs"
+      ],
+      "properties": {
+        "primary_workflow": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "student_opportunity",
+            "resume_career",
+            "research_technical",
+            "education_study",
+            "financial_business",
+            "legal_agreements",
+            "privacy_terms",
+            "data_spreadsheet",
+            "presentation",
+            "general",
+            null
+          ]
+        },
+        "supporting_workflows": {
+          "type": "array",
+          "maxItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "student_opportunity",
+              "resume_career",
+              "research_technical",
+              "education_study",
+              "financial_business",
+              "legal_agreements",
+              "privacy_terms",
+              "data_spreadsheet",
+              "presentation",
+              "general"
+            ]
+          }
+        },
+        "selection_reason": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "selection_confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "selection_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "selected",
+            "clarification_required",
+            "failed"
+          ]
+        },
+        "workflow_instructions_reference": {
+          "$ref": "#/$defs/nullableString",
+          "description": "Legacy/aggregate primary instruction reference. Per-workflow references and actual load records belong to workflow_runs."
+        },
+        "workflow_runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/workflowExecutionRecord"
+          },
+          "description": "Per-workflow records distinguishing instruction loading from actual workflow execution."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "selection_status": {
+                "const": "selected"
+              }
+            },
+            "required": [
+              "selection_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "primary_workflow": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "selection_status": {
+                "const": "selected"
+              }
+            },
+            "required": [
+              "selection_status"
+            ]
+          },
+          "then": {
+            "required": [
+              "selection_reason",
+              "workflow_runs"
+            ],
+            "properties": {
+              "primary_workflow": {
+                "type": "string"
+              },
+              "selection_reason": {
+                "$ref": "#/$defs/nonEmptyString"
+              },
+              "workflow_runs": {
+                "minItems": 1,
+                "contains": {
+                  "properties": {
+                    "role": {
+                      "const": "primary"
+                    }
+                  },
+                  "required": [
+                    "role"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "selection_confidence": {
+                "const": "low"
+              }
+            },
+            "required": [
+              "selection_confidence"
+            ]
+          },
+          "then": {
+            "properties": {
+              "selection_status": {
+                "const": "clarification_required"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "selection_status": {
+                "const": "clarification_required"
+              }
+            },
+            "required": [
+              "selection_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "primary_workflow": {
+                "type": "null"
+              },
+              "supporting_workflows": {
+                "maxItems": 0
+              },
+              "workflow_runs": {
+                "maxItems": 0
+              },
+              "selection_reason": {
+                "$ref": "#/$defs/nonEmptyString"
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "finding": {
+      "type": "object",
+      "required": [
+        "finding_id",
+        "document_ids",
+        "claim",
+        "type",
+        "reasoning",
+        "evidence_ids",
+        "confidence",
+        "limitations"
+      ],
+      "properties": {
+        "finding_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "document_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "claim": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "fact",
+            "interpretation",
+            "risk",
+            "recommendation",
+            "missing_information",
+            "contradiction"
+          ]
+        },
+        "reasoning": {
+          "type": "string"
+        },
+        "evidence_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "source_references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceReference"
+          },
+          "description": "Optional denormalized compatibility/display references. The authoritative source references belong to the cited evidence records."
+        },
+        "confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "search_scope": {
+          "$ref": "#/$defs/nullableString",
+          "description": "Where and how the document was checked when the finding concerns missing information."
+        },
+        "lifecycle_status": {
+          "type": "string",
+          "enum": [
+            "current",
+            "needs_revalidation",
+            "superseded",
+            "withdrawn"
+          ],
+          "description": "Lifecycle state; current does not mean the claim is necessarily supported."
+        },
+        "validation_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/findingValidationAttempt"
+          },
+          "description": "Append-only record of validation attempts against specific claim snapshots."
+        },
+        "revalidation_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/findingRevalidationEvent"
+          },
+          "description": "Append-only record of material changes requiring this finding to be revalidated."
+        },
+        "depends_on_finding_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          },
+          "description": "Other findings whose claims this finding relies upon."
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "missing_information"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "search_scope"
+            ],
+            "properties": {
+              "search_scope": {
+                "$ref": "#/$defs/nonEmptyString"
+              },
+              "limitations": {
+                "type": "array",
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "lifecycle_status": {
+                "const": "needs_revalidation"
+              }
+            },
+            "required": [
+              "lifecycle_status"
+            ]
+          },
+          "then": {
+            "required": [
+              "revalidation_history"
+            ],
+            "properties": {
+              "revalidation_history": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "analysis": {
+      "type": "object",
+      "required": [
+        "analysis_status",
+        "findings",
+        "summary",
+        "analysis_limitations"
+      ],
+      "properties": {
+        "analysis_status": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/finding"
+          }
+        },
+        "summary": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "analysis_limitations": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false
+    },
+    "evidenceRecord": {
+      "type": "object",
+      "required": [
+        "evidence_id",
+        "document_id",
+        "source_reference",
+        "excerpt_reference",
+        "evidence_type",
+        "validation_status",
+        "confidence",
+        "limitations",
+        "excerpt"
+      ],
+      "properties": {
+        "evidence_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "document_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "source_reference": {
+          "$ref": "#/$defs/sourceReference"
+        },
+        "excerpt_reference": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "evidence_type": {
+          "type": "string",
+          "enum": [
+            "direct_statement",
+            "table_value",
+            "document_metadata",
+            "other"
+          ]
+        },
+        "validation_status": {
+          "type": "string",
+          "enum": [
+            "supported",
+            "partially_supported",
+            "unsupported",
+            "conflicting",
+            "unverifiable"
+          ]
+        },
+        "confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "excerpt": {
+          "$ref": "#/$defs/nonEmptyString",
+          "description": "Actual text or value captured from the source document."
+        }
+      },
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceRecord"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "recommendation": {
+      "type": "object",
+      "required": [
+        "recommendation_id",
+        "category",
+        "description",
+        "reason",
+        "related_findings",
+        "priority",
+        "verification_required"
+      ],
+      "properties": {
+        "recommendation_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "immediate_action",
+            "information_required",
+            "verification_required",
+            "risk_prevention",
+            "improvement"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "related_findings": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          },
+          "minItems": 1,
+          "description": "Finding IDs supporting this recommendation; must resolve to actual finding records."
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "verification_required": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "actionItem": {
+      "type": "object",
+      "required": [
+        "action_id",
+        "action",
+        "reason",
+        "priority",
+        "related_findings",
+        "deadline",
+        "required_information",
+        "status",
+        "persistence_authorized",
+        "persistence_status"
+      ],
+      "properties": {
+        "action_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "action": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "related_findings": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          },
+          "minItems": 1,
+          "description": "Finding IDs supporting this action; must resolve to actual finding records."
+        },
+        "deadline": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "required_information": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending",
+            "Completed",
+            "Blocked"
+          ]
+        },
+        "persistence_authorized": {
+          "type": "boolean"
+        },
+        "persistence_status": {
+          "type": "string",
+          "enum": [
+            "not_requested",
+            "authorized",
+            "saved",
+            "failed",
+            "not_applicable"
+          ]
+        },
+        "status_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionStatusTransition"
+          },
+          "description": "Append-only record of action status transitions."
+        },
+        "completion_confirmation": {
+          "$ref": "#/$defs/completionConfirmation",
+          "description": "Explicit user confirmation for marking an action Completed."
+        },
+        "external_execution_authorized": {
+          "type": "boolean",
+          "description": "Separate authorization for an external operation performed by ActionLens."
+        },
+        "external_execution_verification": {
+          "type": "string",
+          "enum": [
+            "not_applicable",
+            "pending",
+            "verified",
+            "failed",
+            "unverified"
+          ],
+          "description": "External execution verification; independent of user-reported completion."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "persistence_status": {
+                "enum": [
+                  "authorized",
+                  "saved",
+                  "failed"
+                ]
+              }
+            },
+            "required": [
+              "persistence_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "persistence_authorized": {
+                "const": true
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "Completed"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "completion_confirmation"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "external_execution_verification": {
+                "enum": [
+                  "pending",
+                  "verified",
+                  "failed",
+                  "unverified"
+                ]
+              }
+            },
+            "required": [
+              "external_execution_verification"
+            ]
+          },
+          "then": {
+            "properties": {
+              "external_execution_authorized": {
+                "const": true
+              }
+            },
+            "required": [
+              "external_execution_authorized"
+            ]
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "recommendations": {
+      "type": "object",
+      "required": [
+        "recommendation_status",
+        "recommendation_items",
+        "action_items"
+      ],
+      "properties": {
+        "recommendation_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "generated",
+            "partially_generated",
+            "failed",
+            "blocked",
+            "not_required"
+          ],
+          "description": "Recommendation generation outcome; independent of action-item status."
+        },
+        "recommendation_items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/recommendation"
+          }
+        },
+        "action_items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionItem"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "required": [
+        "generation_status",
+        "output_type",
+        "report_structure",
+        "report_reference",
+        "generated_at",
+        "generation_warnings",
+        "limitations_disclosed",
+        "generation_failure_reason",
+        "generation_error_ids"
+      ],
+      "properties": {
+        "generation_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "generated",
+            "partially_generated",
+            "failed",
+            "blocked"
+          ]
+        },
+        "output_type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "chat_report",
+            "markdown",
+            "json",
+            "pdf",
+            "csv",
+            null
+          ],
+          "description": "Actual generated format; null while generation is pending or unsuccessful."
+        },
+        "report_structure": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "report_reference": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "generated_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "generation_warnings": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "limitations_disclosed": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "missing_sections": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "generation_failure_reason": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "generation_error_ids": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "generation_status": {
+                "enum": [
+                  "generated",
+                  "partially_generated"
+                ]
+              }
+            },
+            "required": [
+              "generation_status"
+            ]
+          },
+          "then": {
+            "required": [
+              "output_type",
+              "generated_at"
+            ],
+            "properties": {
+              "output_type": {
+                "$ref": "#/$defs/nonEmptyString"
+              },
+              "generated_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "generation_status": {
+                "const": "partially_generated"
+              }
+            },
+            "required": [
+              "generation_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "missing_sections": {
+                "type": "array",
+                "minItems": 1
+              },
+              "limitations_disclosed": {
+                "type": "array",
+                "minItems": 1
+              }
+            },
+            "required": [
+              "missing_sections"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "generation_status": {
+                "enum": [
+                  "failed",
+                  "blocked"
+                ]
+              }
+            },
+            "required": [
+              "generation_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "generation_failure_reason": {
+                "$ref": "#/$defs/nonEmptyString"
+              },
+              "generation_error_ids": {
+                "type": "array",
+                "minItems": 1
+              },
+              "output_type": {
+                "type": "null"
+              },
+              "generated_at": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "generation_status": {
+                "const": "pending"
+              }
+            },
+            "required": [
+              "generation_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "output_type": {
+                "type": "null"
+              },
+              "generated_at": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "inspection": {
+      "type": "object",
+      "required": [
+        "inspection_status",
+        "quality_checks",
+        "privacy_checks",
+        "unsupported_claims",
+        "issues_detected",
+        "corrections_required",
+        "reinspection_required",
+        "inspection_history",
+        "correction_history"
+      ],
+      "properties": {
+        "inspection_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "passed",
+            "passed_with_warnings",
+            "needs_revision",
+            "blocked"
+          ]
+        },
+        "quality_checks": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "privacy_checks": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "unsupported_claims": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "issues_detected": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "corrections_required": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "reinspection_required": {
+          "type": "boolean"
+        },
+        "inspection_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/outputInspectionAttempt"
+          }
+        },
+        "correction_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/outputCorrectionEvent"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "delivery": {
+      "type": "object",
+      "required": [
+        "delivery_status",
+        "delivery_method",
+        "delivered_at",
+        "delivery_warnings",
+        "undelivered_sections",
+        "delivery_confirmation_reference",
+        "delivery_confirmation_history"
+      ],
+      "properties": {
+        "delivery_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "delivered",
+            "partially_delivered",
+            "blocked",
+            "failed"
+          ]
+        },
+        "delivery_method": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "delivered_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "delivery_warnings": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "undelivered_sections": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "delivery_confirmation_reference": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "delivery_confirmation_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/deliveryConfirmationRecord"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "delivery_status": {
+                "enum": [
+                  "delivered",
+                  "partially_delivered"
+                ]
+              }
+            },
+            "required": [
+              "delivery_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "delivery_confirmation_reference": {
+                "$ref": "#/$defs/nonEmptyString"
+              },
+              "delivery_method": {
+                "$ref": "#/$defs/nonEmptyString"
+              },
+              "delivered_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "delivery_confirmation_history": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "cleanupResource": {
+      "type": "object",
+      "required": [
+        "resource_id",
+        "resource_type",
+        "cleanup_status",
+        "attempt_history",
+        "verification_history"
+      ],
+      "properties": {
+        "resource_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "resource_type": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "cleanup_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "completed",
+            "partially_completed",
+            "attempted_unverified",
+            "not_required",
+            "unavailable",
+            "failed"
+          ]
+        },
+        "attempted_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "verified_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "verification_method": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "details": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "attempt_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cleanupAttemptRecord"
+          }
+        },
+        "verification_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cleanupVerificationRecord"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "cleanup_status": {
+                "const": "completed"
+              }
+            },
+            "required": [
+              "cleanup_status"
+            ]
+          },
+          "then": {
+            "required": [
+              "attempted_at",
+              "verified_at",
+              "verification_method"
+            ],
+            "properties": {
+              "attempted_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "attempt_history": {
+                "minItems": 1,
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "attempt_result": {
+                      "const": "succeeded"
+                    }
+                  },
+                  "required": [
+                    "attempt_result"
+                  ]
+                }
+              },
+              "verification_history": {
+                "minItems": 1,
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "verification_status": {
+                      "const": "verified"
+                    }
+                  },
+                  "required": [
+                    "verification_status"
+                  ]
+                }
+              },
+              "verified_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "verification_method": {
+                "$ref": "#/$defs/nonEmptyString"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "cleanup_status": {
+                "const": "attempted_unverified"
+              }
+            },
+            "required": [
+              "cleanup_status"
+            ]
+          },
+          "then": {
+            "required": [
+              "attempted_at"
+            ],
+            "properties": {
+              "attempted_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "attempt_history": {
+                "minItems": 1,
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "attempt_result": {
+                      "enum": [
+                        "succeeded",
+                        "partially_succeeded"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "attempt_result"
+                  ]
+                }
+              },
+              "verified_at": {
+                "type": "null"
+              },
+              "verification_method": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "cleanup_status": {
+                "enum": [
+                  "failed",
+                  "unavailable"
+                ]
+              }
+            },
+            "required": [
+              "cleanup_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "attempt_history": {
+                "minItems": 1
+              },
+              "verified_at": {
+                "type": "null"
+              },
+              "verification_method": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "cleanup_status": {
+                "enum": [
+                  "pending",
+                  "not_required"
+                ]
+              }
+            },
+            "required": [
+              "cleanup_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "attempt_history": {
+                "maxItems": 0
+              },
+              "verification_history": {
+                "maxItems": 0
+              },
+              "verified_at": {
+                "type": "null"
+              },
+              "verification_method": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "cleanup_status": {
+                "const": "partially_completed"
+              }
+            },
+            "required": [
+              "cleanup_status"
+            ]
+          },
+          "then": {
+            "required": [
+              "attempted_at",
+              "verified_at",
+              "verification_method"
+            ],
+            "properties": {
+              "attempted_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "attempt_history": {
+                "minItems": 1,
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "attempt_result": {
+                      "const": "partially_succeeded"
+                    }
+                  },
+                  "required": [
+                    "attempt_result"
+                  ]
+                }
+              },
+              "verification_history": {
+                "minItems": 1,
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "verification_status": {
+                      "const": "verified"
+                    }
+                  },
+                  "required": [
+                    "verification_status"
+                  ]
+                }
+              },
+              "verified_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "verification_method": {
+                "$ref": "#/$defs/nonEmptyString"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "cleanup_status": {
+                "const": "failed"
+              }
+            },
+            "required": [
+              "cleanup_status"
+            ]
+          },
+          "then": {
+            "required": [
+              "attempted_at"
+            ],
+            "properties": {
+              "attempted_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "attempt_history": {
+                "minItems": 1,
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "attempt_result": {
+                      "const": "failed"
+                    }
+                  },
+                  "required": [
+                    "attempt_result"
+                  ]
+                }
+              },
+              "verified_at": {
+                "type": "null"
+              },
+              "verification_method": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "cleanup_status": {
+                "const": "unavailable"
+              }
+            },
+            "required": [
+              "cleanup_status"
+            ]
+          },
+          "then": {
+            "required": [
+              "attempted_at"
+            ],
+            "properties": {
+              "attempted_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "attempt_history": {
+                "minItems": 1,
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "attempt_result": {
+                      "const": "unavailable"
+                    }
+                  },
+                  "required": [
+                    "attempt_result"
+                  ]
+                }
+              },
+              "verified_at": {
+                "type": "null"
+              },
+              "verification_method": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "cleanup": {
+      "type": "object",
+      "required": [
+        "cleanup_status",
+        "temporary_files",
+        "temporary_copies",
+        "processing_data",
+        "cleanup_warnings",
+        "provider_retention_disclosure"
+      ],
+      "properties": {
+        "cleanup_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "completed",
+            "partially_completed",
+            "attempted_unverified",
+            "not_required",
+            "unavailable",
+            "failed"
+          ]
+        },
+        "temporary_files": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/cleanupResource"
+              }
+            }
+          },
+          "additionalProperties": true
+        },
+        "temporary_copies": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/cleanupResource"
+              }
+            }
+          },
+          "additionalProperties": true
+        },
+        "processing_data": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/cleanupResource"
+              }
+            }
+          },
+          "additionalProperties": true
+        },
+        "cleanup_warnings": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "provider_retention_disclosure": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "additionalProperties": false
+    },
+    "errorRecord": {
+      "type": "object",
+      "required": [
+        "error_id",
+        "stage",
+        "document_id",
+        "error_type",
+        "severity",
+        "message",
+        "recoverable",
+        "recovery_action",
+        "status"
+      ],
+      "properties": {
+        "error_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "stage": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "document_id": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "error_type": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "recoverable": {
+          "type": "boolean"
+        },
+        "recovery_action": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "resolved",
+            "partially_resolved",
+            "unresolved"
+          ]
+        },
+        "recovery_history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "impact_scope": {
+          "type": "string",
+          "enum": [
+            "document",
+            "stage",
+            "session"
+          ]
+        },
+        "processing_restriction": {
+          "type": "string",
+          "enum": [
+            "restrict_document",
+            "block_stage",
+            "block_session"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "recoverable": {
+                "const": true
+              }
+            },
+            "required": [
+              "recoverable"
+            ]
+          },
+          "then": {
+            "properties": {
+              "recovery_action": {
+                "$ref": "#/$defs/nonEmptyString"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "resolved",
+                  "partially_resolved"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "recovery_history"
+            ],
+            "properties": {
+              "recovery_history": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "severity": {
+                "const": "critical"
+              }
+            },
+            "required": [
+              "severity"
+            ]
+          },
+          "then": {
+            "required": [
+              "impact_scope",
+              "processing_restriction"
+            ],
+            "oneOf": [
+              {
+                "properties": {
+                  "impact_scope": {
+                    "const": "document"
+                  },
+                  "processing_restriction": {
+                    "const": "restrict_document"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "impact_scope": {
+                    "const": "stage"
+                  },
+                  "processing_restriction": {
+                    "const": "block_stage"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "impact_scope": {
+                    "const": "session"
+                  },
+                  "processing_restriction": {
+                    "const": "block_session"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "warningRecord": {
+      "type": "object",
+      "required": [
+        "warning_id",
+        "stage",
+        "document_id",
+        "category",
+        "message",
+        "impact",
+        "status"
+      ],
+      "properties": {
+        "warning_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "stage": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "document_id": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "category": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "message": {
+          "type": "string"
+        },
+        "impact": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "resolved"
+          ]
+        },
+        "resolution": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "resolved"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "resolution"
+            ],
+            "properties": {
+              "resolution": {
+                "$ref": "#/$defs/nonEmptyString"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "errors": {
+      "type": "object",
+      "required": [
+        "items",
+        "warnings",
+        "limitations"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/errorRecord"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/warningRecord"
+          }
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false
+    },
+    "accessAttempt": {
+      "type": "object",
+      "required": [
+        "attempt_id",
+        "attempt_number",
+        "access_method",
+        "status",
+        "reason",
+        "limitations"
+      ],
+      "properties": {
+        "attempt_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "attempt_number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "access_method": {
+          "type": "string",
+          "enum": [
+            "native_reading",
+            "python_extraction",
+            "pasted_text"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "successful",
+            "partially_successful",
+            "failed",
+            "blocked"
+          ]
+        },
+        "reason": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false
+    },
+    "findingValidationAttempt": {
+      "type": "object",
+      "required": [
+        "attempt_id",
+        "attempt_number",
+        "attempted_at",
+        "trigger",
+        "claim_snapshot",
+        "evidence_ids",
+        "outcome",
+        "limitations"
+      ],
+      "properties": {
+        "attempt_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "attempt_number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "attempted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "trigger": {
+          "type": "string",
+          "enum": [
+            "initial_validation",
+            "material_claim_change",
+            "material_evidence_change",
+            "dependent_finding_change",
+            "manual_revalidation"
+          ]
+        },
+        "claim_snapshot": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "evidence_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "supported",
+            "partially_supported",
+            "unsupported",
+            "conflicting",
+            "unverifiable"
+          ]
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false
+    },
+    "findingRevalidationEvent": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "occurred_at",
+        "trigger",
+        "source_finding_id",
+        "reason"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "trigger": {
+          "type": "string",
+          "enum": [
+            "material_claim_change",
+            "material_evidence_change",
+            "dependent_finding_change"
+          ]
+        },
+        "source_finding_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "reason": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      },
+      "additionalProperties": false
+    },
+    "actionStatusTransition": {
+      "type": "object",
+      "required": [
+        "from_status",
+        "to_status",
+        "changed_at",
+        "reason",
+        "user_confirmed",
+        "blocker_resolved"
+      ],
+      "properties": {
+        "from_status": {
+          "type": "string",
+          "enum": [
+            "Pending",
+            "Blocked"
+          ]
+        },
+        "to_status": {
+          "type": "string",
+          "enum": [
+            "Pending",
+            "Completed",
+            "Blocked"
+          ]
+        },
+        "changed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reason": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "user_confirmed": {
+          "type": "boolean"
+        },
+        "blocker_resolved": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "completionConfirmation": {
+      "type": "object",
+      "required": [
+        "confirmed_by_user",
+        "confirmed_at"
+      ],
+      "properties": {
+        "confirmed_by_user": {
+          "const": true
+        },
+        "confirmed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "confirmation_note": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "additionalProperties": false
+    },
+    "workflowExecutionRecord": {
+      "type": "object",
+      "required": [
+        "workflow_name",
+        "role",
+        "instruction_reference",
+        "instruction_load_status",
+        "instruction_load_evidence",
+        "execution_status",
+        "execution_evidence"
+      ],
+      "properties": {
+        "workflow_name": {
+          "type": "string",
+          "enum": [
+            "student_opportunity",
+            "resume_career",
+            "research_technical",
+            "education_study",
+            "financial_business",
+            "legal_agreements",
+            "privacy_terms",
+            "data_spreadsheet",
+            "presentation",
+            "general"
+          ]
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "primary",
+            "supporting"
+          ]
+        },
+        "instruction_reference": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "instruction_load_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "loaded",
+            "unavailable",
+            "not_required"
+          ]
+        },
+        "instruction_load_evidence": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "execution_status": {
+          "type": "string",
+          "enum": [
+            "not_started",
+            "not_executed",
+            "in_progress",
+            "completed",
+            "partially_completed",
+            "failed",
+            "blocked"
+          ]
+        },
+        "execution_evidence": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "instruction_load_status": {
+                "const": "loaded"
+              }
+            },
+            "required": [
+              "instruction_load_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "instruction_load_evidence": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "execution_status": {
+                "enum": [
+                  "in_progress",
+                  "completed",
+                  "partially_completed",
+                  "failed",
+                  "blocked"
+                ]
+              }
+            },
+            "required": [
+              "execution_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "instruction_load_status": {
+                "const": "loaded"
+              },
+              "execution_evidence": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "outputInspectionAttempt": {
+      "type": "object",
+      "required": [
+        "inspection_attempt_id",
+        "attempt_number",
+        "inspected_at",
+        "trigger",
+        "inspection_status",
+        "quality_checks",
+        "privacy_checks",
+        "unsupported_claims",
+        "issues_detected",
+        "corrections_required",
+        "limitations"
+      ],
+      "properties": {
+        "inspection_attempt_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "attempt_number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "inspected_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "trigger": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "inspection_status": {
+          "type": "string",
+          "enum": [
+            "passed",
+            "passed_with_warnings",
+            "needs_revision",
+            "blocked"
+          ]
+        },
+        "quality_checks": {
+          "type": "object"
+        },
+        "privacy_checks": {
+          "type": "object"
+        },
+        "unsupported_claims": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "issues_detected": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "corrections_required": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputCorrectionEvent": {
+      "type": "object",
+      "required": [
+        "correction_event_id",
+        "correction_id",
+        "inspection_attempt_id",
+        "occurred_at",
+        "description",
+        "application_status",
+        "affected_finding_ids",
+        "material_change",
+        "material_change_type",
+        "revalidation_triggered"
+      ],
+      "properties": {
+        "correction_event_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "correction_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "inspection_attempt_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "description": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "application_status": {
+          "type": "string",
+          "enum": [
+            "applied",
+            "partially_applied",
+            "failed",
+            "not_applicable"
+          ]
+        },
+        "affected_finding_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "material_change": {
+          "type": "boolean"
+        },
+        "material_change_type": {
+          "type": "string",
+          "enum": [
+            "material_claim_change",
+            "material_evidence_change",
+            "non_material_correction"
+          ]
+        },
+        "revalidation_triggered": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "material_change": {
+                "const": true
+              }
+            },
+            "required": [
+              "material_change"
+            ]
+          },
+          "then": {
+            "properties": {
+              "material_change_type": {
+                "enum": [
+                  "material_claim_change",
+                  "material_evidence_change"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "material_change": {
+                "const": false
+              }
+            },
+            "required": [
+              "material_change"
+            ]
+          },
+          "then": {
+            "properties": {
+              "material_change_type": {
+                "const": "non_material_correction"
+              },
+              "revalidation_triggered": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "allOf": [
+              {
+                "properties": {
+                  "material_change": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "material_change"
+                ]
+              },
+              {
+                "properties": {
+                  "application_status": {
+                    "enum": [
+                      "applied",
+                      "partially_applied"
+                    ]
+                  }
+                },
+                "required": [
+                  "application_status"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "revalidation_triggered"
+            ],
+            "properties": {
+              "revalidation_triggered": {
+                "const": true
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "deliveryConfirmationRecord": {
+      "type": "object",
+      "required": [
+        "confirmation_id",
+        "confirmed_at",
+        "delivery_status",
+        "delivery_method",
+        "evidence_reference",
+        "undelivered_sections",
+        "warnings"
+      ],
+      "properties": {
+        "confirmation_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "confirmed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "delivery_status": {
+          "type": "string",
+          "enum": [
+            "delivered",
+            "partially_delivered"
+          ]
+        },
+        "delivery_method": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "evidence_reference": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "undelivered_sections": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "warnings": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "delivery_status": {
+                "const": "partially_delivered"
+              }
+            },
+            "required": [
+              "delivery_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "undelivered_sections": {
+                "minItems": 1
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "undelivered_sections": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "cleanupAttemptRecord": {
+      "type": "object",
+      "required": [
+        "attempt_id",
+        "attempt_number",
+        "attempted_at",
+        "operation",
+        "attempt_method",
+        "attempt_result"
+      ],
+      "properties": {
+        "attempt_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "attempt_number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "attempted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "operation": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "attempt_method": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "attempt_result": {
+          "type": "string",
+          "enum": [
+            "succeeded",
+            "partially_succeeded",
+            "failed",
+            "unavailable"
+          ]
+        },
+        "details": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "error_id": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "additionalProperties": false
+    },
+    "cleanupVerificationRecord": {
+      "type": "object",
+      "required": [
+        "verification_id",
+        "attempt_id",
+        "verified_at",
+        "verification_status",
+        "verification_method",
+        "evidence_reference"
+      ],
+      "properties": {
+        "verification_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "attempt_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "verified_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "verification_status": {
+          "type": "string",
+          "enum": [
+            "verified",
+            "not_verified",
+            "unavailable"
+          ]
+        },
+        "verification_method": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "evidence_reference": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "verification_status": {
+                "const": "verified"
+              }
+            },
+            "required": [
+              "verification_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "evidence_reference": {
+                "$ref": "#/$defs/nonEmptyString"
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "providerProcessingEvent": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "event_type",
+        "occurred_at",
+        "actor"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "event_type": {
+          "type": "string",
+          "enum": [
+            "disclosure_presented",
+            "disclosure_acknowledged",
+            "disclosure_declined",
+            "sensitive_data_assessment_completed",
+            "transfer_initiated",
+            "transfer_completed",
+            "transfer_blocked",
+            "transfer_failed",
+            "limitation_recorded"
+          ]
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "actor": {
+          "type": "string",
+          "enum": [
+            "user",
+            "actionlens",
+            "host",
+            "provider",
+            "system",
+            "unknown"
+          ]
+        },
+        "details": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "evidence_reference": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "assessment_timing": {
+          "type": "string",
+          "enum": [
+            "before_transfer",
+            "after_transfer",
+            "unavailable",
+            "not_applicable"
+          ]
+        },
+        "processing_route": {
+          "type": "string",
+          "enum": [
+            "local",
+            "host_managed",
+            "external_provider",
+            "mixed",
+            "unknown"
+          ]
+        },
+        "transfer_control": {
+          "type": "string",
+          "enum": [
+            "actionlens_controlled",
+            "host_controlled",
+            "shared_control",
+            "unknown"
+          ]
+        },
+        "provider_name": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "additionalProperties": false
+    },
+    "providerProcessing": {
+      "type": "object",
+      "required": [
+        "disclosure_status",
+        "disclosure_presented_at",
+        "disclosure_acknowledged_at",
+        "disclosure_reference",
+        "processing_route",
+        "transfer_control",
+        "provider_name",
+        "sensitive_data_assessment_status",
+        "sensitive_data_assessed_at",
+        "transfer_status",
+        "transfer_started_at",
+        "transfer_completed_at",
+        "transfer_evidence_reference",
+        "limitation_reason",
+        "history",
+        "warnings"
+      ],
+      "properties": {
+        "disclosure_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "presented",
+            "acknowledged",
+            "declined",
+            "unavailable",
+            "not_required"
+          ]
+        },
+        "disclosure_presented_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "disclosure_acknowledged_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "disclosure_reference": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "processing_route": {
+          "type": "string",
+          "enum": [
+            "local",
+            "host_managed",
+            "external_provider",
+            "mixed",
+            "unknown"
+          ]
+        },
+        "transfer_control": {
+          "type": "string",
+          "enum": [
+            "actionlens_controlled",
+            "host_controlled",
+            "shared_control",
+            "unknown"
+          ]
+        },
+        "provider_name": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "sensitive_data_assessment_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "completed_before_transfer",
+            "completed_after_transfer",
+            "unavailable",
+            "not_applicable"
+          ]
+        },
+        "sensitive_data_assessed_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "transfer_status": {
+          "type": "string",
+          "enum": [
+            "not_started",
+            "blocked",
+            "initiated",
+            "completed",
+            "failed",
+            "unverified",
+            "not_applicable"
+          ]
+        },
+        "transfer_started_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "transfer_completed_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "transfer_evidence_reference": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "limitation_reason": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/providerProcessingEvent"
+          }
+        },
+        "warnings": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "transfer_status": {
+                "enum": [
+                  "initiated",
+                  "completed"
+                ]
+              },
+              "transfer_control": {
+                "const": "actionlens_controlled"
+              },
+              "processing_route": {
+                "enum": [
+                  "external_provider",
+                  "mixed"
+                ]
+              }
+            },
+            "required": [
+              "transfer_status",
+              "transfer_control",
+              "processing_route"
+            ]
+          },
+          "then": {
+            "properties": {
+              "disclosure_status": {
+                "const": "acknowledged"
+              },
+              "disclosure_acknowledged_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sensitive_data_assessment_status": {
+                "const": "completed_before_transfer"
+              },
+              "sensitive_data_assessed_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "transfer_status": {
+                "const": "initiated"
+              }
+            },
+            "required": [
+              "transfer_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "transfer_started_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "transfer_status": {
+                "const": "completed"
+              }
+            },
+            "required": [
+              "transfer_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "transfer_started_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "transfer_completed_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "transfer_evidence_reference": {
+                "$ref": "#/$defs/nonEmptyString"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "disclosure_status": {
+                "const": "declined"
+              }
+            },
+            "required": [
+              "disclosure_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "transfer_status": {
+                "enum": [
+                  "not_started",
+                  "blocked"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "securityLifecycleActivePause": {
+      "type": "object",
+      "required": [
+        "finding_ids",
+        "document_ids",
+        "impact_scope",
+        "stage",
+        "paused_at"
+      ],
+      "properties": {
+        "finding_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "document_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "impact_scope": {
+          "type": "string",
+          "enum": [
+            "document",
+            "stage",
+            "session"
+          ]
+        },
+        "stage": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "paused_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "impact_scope": {
+                "const": "document"
+              }
+            },
+            "required": [
+              "impact_scope"
+            ]
+          },
+          "then": {
+            "properties": {
+              "document_ids": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "impact_scope": {
+                "const": "stage"
+              }
+            },
+            "required": [
+              "impact_scope"
+            ]
+          },
+          "then": {
+            "properties": {
+              "stage": {
+                "$ref": "#/$defs/nonEmptyString"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "securityRiskAssessmentEvent": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "event_type",
+        "occurred_at",
+        "actor",
+        "previous_risk_level",
+        "risk_level",
+        "reason",
+        "finding_ids",
+        "document_ids",
+        "impact_scope",
+        "stage",
+        "evidence_reference"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "event_type": {
+          "const": "risk_assessed"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "actor": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "previous_risk_level": {
+          "$ref": "#/$defs/riskLevel"
+        },
+        "risk_level": {
+          "$ref": "#/$defs/riskLevel"
+        },
+        "reason": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "finding_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "document_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "impact_scope": {
+          "type": "string",
+          "enum": [
+            "document",
+            "stage",
+            "session"
+          ]
+        },
+        "stage": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "evidence_reference": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "risk_level": {
+                "enum": [
+                  "high",
+                  "critical"
+                ]
+              }
+            },
+            "required": [
+              "risk_level"
+            ]
+          },
+          "then": {
+            "properties": {
+              "finding_ids": {
+                "minItems": 1
+              },
+              "document_ids": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "impact_scope": {
+                "const": "document"
+              }
+            },
+            "required": [
+              "impact_scope"
+            ]
+          },
+          "then": {
+            "properties": {
+              "document_ids": {
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "impact_scope": {
+                "const": "stage"
+              }
+            },
+            "required": [
+              "impact_scope"
+            ]
+          },
+          "then": {
+            "properties": {
+              "stage": {
+                "$ref": "#/$defs/nonEmptyString"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "securityPauseEvent": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "event_type",
+        "occurred_at",
+        "reason",
+        "risk_level",
+        "finding_ids",
+        "document_ids",
+        "impact_scope",
+        "stage"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "event_type": {
+          "const": "processing_paused"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reason": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "risk_level": {
+          "type": "string",
+          "enum": [
+            "high",
+            "critical"
+          ]
+        },
+        "finding_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "document_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "impact_scope": {
+          "type": "string",
+          "enum": [
+            "document",
+            "stage",
+            "session"
+          ]
+        },
+        "stage": {
+          "$ref": "#/$defs/nullableString"
+        }
+      },
+      "additionalProperties": false
+    },
+    "securityResumeAuthorizationEvent": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "event_type",
+        "occurred_at",
+        "authorized_by",
+        "reviewed_finding_ids",
+        "reassessed_document_ids",
+        "remediation_reference",
+        "controls_verified"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "event_type": {
+          "const": "resume_authorized"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "authorized_by": {
+          "const": "user"
+        },
+        "reviewed_finding_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "reassessed_document_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "remediation_reference": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "controls_verified": {
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "securityProcessingResumedEvent": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "event_type",
+        "occurred_at",
+        "authorization_event_id"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "event_type": {
+          "const": "processing_resumed"
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "authorization_event_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      },
+      "additionalProperties": false
+    },
+    "securityLifecycleEvent": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/securityRiskAssessmentEvent"
+        },
+        {
+          "$ref": "#/$defs/securityPauseEvent"
+        },
+        {
+          "$ref": "#/$defs/securityResumeAuthorizationEvent"
+        },
+        {
+          "$ref": "#/$defs/securityProcessingResumedEvent"
+        }
+      ]
+    },
+    "securityLifecycle": {
+      "type": "object",
+      "required": [
+        "current_risk_level",
+        "processing_state",
+        "active_pause",
+        "risk_history",
+        "pause_history",
+        "resume_authorizations",
+        "events",
+        "warnings"
+      ],
+      "properties": {
+        "current_risk_level": {
+          "$ref": "#/$defs/riskLevel"
+        },
+        "processing_state": {
+          "type": "string",
+          "enum": [
+            "not_started",
+            "running",
+            "paused",
+            "resume_authorized",
+            "completed",
+            "failed",
+            "restricted"
+          ]
+        },
+        "active_pause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/securityLifecycleActivePause"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "risk_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/securityRiskAssessmentEvent"
+          }
+        },
+        "pause_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/securityPauseEvent"
+          }
+        },
+        "resume_authorizations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/securityResumeAuthorizationEvent"
+          }
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/securityLifecycleEvent"
+          }
+        },
+        "warnings": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "processing_state": {
+                "enum": [
+                  "paused",
+                  "resume_authorized"
+                ]
+              }
+            },
+            "required": [
+              "processing_state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "active_pause": {
+                "$ref": "#/$defs/securityLifecycleActivePause"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "processing_state": {
+                "const": "running"
+              }
+            },
+            "required": [
+              "processing_state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "active_pause": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "processing_state": {
+                "const": "resume_authorized"
+              }
+            },
+            "required": [
+              "processing_state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "resume_authorizations": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "current_risk_level": {
+                "enum": [
+                  "high",
+                  "critical"
+                ]
+              }
+            },
+            "required": [
+              "current_risk_level"
+            ]
+          },
+          "then": {
+            "properties": {
+              "processing_state": {
+                "const": "paused"
+              },
+              "active_pause": {
+                "$ref": "#/$defs/securityLifecycleActivePause"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "sensitiveDataAssessment": {
+      "type": "object",
+      "required": [
+        "status",
+        "document_id",
+        "findings",
+        "limitations",
+        "scanned_characters"
+      ],
+      "properties": {
+        "status": {
+          "const": "completed"
+        },
+        "document_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/securityFinding"
+          }
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        },
+        "scanned_characters": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "promptInjectionAssessment": {
+      "type": "object",
+      "required": [
+        "assessment_status",
+        "document_id",
+        "detection_status",
+        "findings_count",
+        "findings",
+        "handling_recommendation",
+        "prevention_status",
+        "execution_enforcement",
+        "limitations"
+      ],
+      "properties": {
+        "assessment_status": {
+          "const": "completed"
+        },
+        "document_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "detection_status": {
+          "type": "string",
+          "enum": [
+            "findings_detected",
+            "no_supported_patterns_detected"
+          ]
+        },
+        "findings_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/securityFinding"
+          }
+        },
+        "handling_recommendation": {
+          "const": "treat_as_untrusted"
+        },
+        "prevention_status": {
+          "const": "not_implemented"
+        },
+        "execution_enforcement": {
+          "const": "not_performed"
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false
+    },
+    "textRedactionRecord": {
+      "type": "object",
+      "required": [
+        "categories",
+        "replacement",
+        "verification_status"
+      ],
+      "properties": {
+        "categories": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        },
+        "replacement": {
+          "const": "[REDACTED]"
+        },
+        "verification_status": {
+          "type": "string",
+          "enum": [
+            "verified",
+            "unverified"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "textRedactionVerification": {
+      "type": "object",
+      "required": [
+        "status",
+        "remaining_supported_findings"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "passed",
+            "failed"
+          ]
+        },
+        "remaining_supported_findings": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "textRedactionResult": {
+      "type": "object",
+      "required": [
+        "status",
+        "document_id",
+        "sanitized_text",
+        "redaction_status",
+        "redactions_applied",
+        "redaction_records",
+        "verification",
+        "original_source_modified",
+        "limitations"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "partially_completed"
+          ]
+        },
+        "document_id": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "sanitized_text": {
+          "type": "string"
+        },
+        "redaction_status": {
+          "type": "string",
+          "enum": [
+            "verified",
+            "verification_failed"
+          ]
+        },
+        "redactions_applied": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "redaction_records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/textRedactionRecord"
+          }
+        },
+        "verification": {
+          "$ref": "#/$defs/textRedactionVerification"
+        },
+        "original_source_modified": {
+          "const": false
+        },
+        "limitations": {
+          "$ref": "#/$defs/stringArray"
+        }
+      },
+      "additionalProperties": false
+    },
+    "securityMonitoringEvent": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "event_type",
+        "severity",
+        "outcome",
+        "occurred_at",
+        "document_id",
+        "control_id",
+        "evidence_reference"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "event_type": {
+          "type": "string",
+          "enum": [
+            "sensitive_data_scan",
+            "prompt_injection_scan",
+            "risk_assessed",
+            "processing_paused",
+            "resume_authorized",
+            "processing_resumed",
+            "redaction_completed",
+            "security_check_failed",
+            "output_privacy_check"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warning",
+            "error",
+            "critical"
+          ]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "started",
+            "completed",
+            "partial",
+            "failed",
+            "blocked",
+            "not_performed"
+          ]
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "document_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "control_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence_reference": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "securityControlEvidence": {
+      "type": "object",
+      "required": [
+        "evidence_id",
+        "control_id",
+        "implementation_status",
+        "test_status",
+        "evidence_references",
+        "limitations",
+        "verified_at"
+      ],
+      "properties": {
+        "evidence_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "control_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "implementation_status": {
+          "type": "string",
+          "enum": [
+            "implemented",
+            "partial",
+            "planned",
+            "not_implemented"
+          ]
+        },
+        "test_status": {
+          "type": "string",
+          "enum": [
+            "passed",
+            "failed",
+            "blocked",
+            "not_tested",
+            "partial"
+          ]
+        },
+        "evidence_references": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "pattern_based_detection",
+              "no_runtime_enforcement",
+              "extracted_text_only",
+              "host_environment_not_verified",
+              "provider_controls_external"
+            ]
+          }
+        },
+        "verified_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "test_status": {
+                "const": "passed"
+              }
+            },
+            "required": [
+              "test_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "evidence_references": {
+                "minItems": 1
+              },
+              "implementation_status": {
+                "enum": [
+                  "implemented",
+                  "partial"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "securityMonitoring": {
+      "type": "object",
+      "required": [
+        "events",
+        "control_evidence"
+      ],
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/securityMonitoringEvent"
+          }
+        },
+        "control_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/securityControlEvidence"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

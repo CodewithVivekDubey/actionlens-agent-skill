@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from docx import Document
 from openpyxl import Workbook
@@ -17,9 +17,9 @@ from reportlab.pdfgen import canvas
 
 from scripts.extract_document import (
     validate_document,
-    extract_document
+    extract_document,
+    _finalize_result,
 )
-
 
 class TestDocumentExtraction(unittest.TestCase):
 
@@ -70,6 +70,58 @@ class TestDocumentExtraction(unittest.TestCase):
         self.assertEqual(result["format"], "pdf")
         self.assertEqual(len(result["source_references"]), 1)
         self.assertIn("INR 25000", result["content"])
+        self.assertEqual(result["extraction_status"], "successful")
+        self.assertEqual(result["metadata"]["format"], "pdf")
+        self.assertFalse(result["metadata"]["truncated"])
+        self.assertEqual(result["metadata"]["completeness"]["status"], "complete")
+
+    def test_pdf_edge_fixture_reports_pages_without_extractable_text(self):
+        fixture_path = (
+            Path(__file__).resolve().parent
+            / "fixtures"
+            / "actionlens_pdf_edge_test.pdf"
+        )
+
+        self.assertTrue(fixture_path.is_file())
+
+        result = extract_document(fixture_path)
+
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["metadata"]["page_count"], 3)
+        self.assertEqual(result["metadata"]["pages_with_text"], 1)
+        self.assertEqual(result["metadata"]["pages_without_text"], 2)
+        self.assertTrue(any("Page 2" in warning for warning in result["warnings"]))
+        self.assertTrue(any("Page 3" in warning for warning in result["warnings"]))
+        self.assertTrue(any("OCR is unsupported" in item for item in result["errors"]["limitations"]))
+
+    def test_partial_pdf_preserves_successful_pages(self):
+        file_path = self.test_dir / "partial.pdf"
+        pdf = canvas.Canvas(str(file_path), pagesize=A4)
+        pdf.drawString(72, 780, "Placeholder PDF used for validation")
+        pdf.save()
+
+        first_page = Mock()
+        first_page.extract_text.return_value = "First page content"
+        broken_page = Mock()
+        broken_page.extract_text.side_effect = RuntimeError("page stream unreadable")
+        last_page = Mock()
+        last_page.extract_text.return_value = "Last page content"
+
+        with patch(
+            "scripts.extract_document.PdfReader",
+            return_value=Mock(pages=[first_page, broken_page, last_page]),
+        ):
+            result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["extraction_status"], "partially_successful")
+        self.assertIn("First page content", result["content"])
+        self.assertIn("Last page content", result["content"])
+        self.assertEqual(result["metadata"]["page_count"], 3)
+        self.assertEqual(result["metadata"]["pages_failed"], 1)
+        self.assertEqual(len(result["errors"]["items"]), 1)
+        self.assertEqual(result["errors"]["items"][0]["status"], "active")
+        self.assertEqual(len(result["errors"]["warnings"]), len(result["warnings"]))
 
     def test_valid_docx(self):
         file_path = self.test_dir / "sample.docx"
@@ -152,6 +204,44 @@ class TestDocumentExtraction(unittest.TestCase):
 
         self.assertEqual(references[2]["row"], 4)
         self.assertEqual(references[2]["sheet"], "Scholarships")
+
+    def test_partial_xlsx_preserves_other_sheets_and_rows(self):
+        file_path = self.test_dir / "partial_sheets.xlsx"
+        workbook_for_validation = Workbook()
+        workbook_for_validation.active["A1"] = "validation"
+        workbook_for_validation.save(file_path)
+
+        good_sheet = Mock()
+        good_sheet.title = "Good"
+        good_sheet.iter_rows.return_value = iter([("Name",), ("Vivek",)])
+
+        broken_sheet = Mock()
+        broken_sheet.title = "Partially Read"
+
+        def broken_rows():
+            yield ("Scholarship",)
+            yield ("Merit Scholarship",)
+            raise RuntimeError("worksheet stream interrupted")
+
+        broken_sheet.iter_rows.return_value = broken_rows()
+        mocked_workbook = Mock()
+        mocked_workbook.sheetnames = ["Good", "Partially Read"]
+        mocked_workbook.worksheets = [good_sheet, broken_sheet]
+
+        with patch(
+            "scripts.extract_document.load_workbook",
+            return_value=mocked_workbook,
+        ):
+            result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["extraction_status"], "partially_successful")
+        self.assertIn("Vivek", result["content"])
+        self.assertIn("Merit Scholarship", result["content"])
+        self.assertEqual(result["metadata"]["sheet_names"], ["Good", "Partially Read"])
+        self.assertEqual(result["metadata"]["partially_processed_sheets"], 1)
+        self.assertEqual(result["metadata"]["completeness"]["status"], "partial")
+        mocked_workbook.close.assert_called_once()
 
     def test_empty_xlsx(self):
         file_path = self.test_dir / "empty.xlsx"
@@ -284,6 +374,95 @@ class TestDocumentExtraction(unittest.TestCase):
         self.assertEqual(table_references[0]["slide"], 1)
         self.assertEqual(len(table_references[0]["rows"]), 3)
 
+    def test_pptx_shape_metadata_and_unsupported_content(self):
+        file_path = self.test_dir / "shape_metadata.pptx"
+
+        presentation = Presentation()
+        presentation.slides.add_slide(
+            presentation.slide_layouts[6]
+        )
+        presentation.save(file_path)
+
+        chart_shape_type = type(
+            "ShapeType",
+            (),
+            {"name": "CHART"},
+        )()
+
+        chart_shape = Mock(
+            shape_type=chart_shape_type,
+            has_text_frame=False,
+            has_table=False,
+        )
+        chart_shape.name = "Revenue Chart"
+
+        text_shape_type = type(
+            "ShapeType",
+            (),
+            {"name": "TEXT_BOX"},
+        )()
+
+        text_shape = Mock(
+            shape_type=text_shape_type,
+            has_text_frame=True,
+            has_table=False,
+            text="Quarterly Revenue",
+        )
+        text_shape.name = "Revenue Title"
+
+        fake_slide = Mock()
+        fake_slide.shapes = [text_shape, chart_shape]
+
+        fake_presentation = Mock()
+        fake_presentation.slides = [fake_slide]
+
+        with patch(
+            "scripts.extract_document.Presentation",
+            return_value=fake_presentation,
+        ):
+            result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "success")
+        self.assertIn("Quarterly Revenue", result["content"])
+
+        text_reference = next(
+            reference
+            for reference in result["source_references"]
+            if reference["type"] == "text"
+        )
+
+        self.assertEqual(text_reference["slide"], 1)
+        self.assertEqual(text_reference["shape_index"], 1)
+        self.assertEqual(text_reference["shape_name"], "Revenue Title")
+        self.assertEqual(text_reference["shape_type"], "TEXT_BOX")
+
+        self.assertEqual(
+            result["metadata"]["unsupported_shapes"],
+            1,
+        )
+        self.assertEqual(
+            result["metadata"]["unsupported_shape_types"],
+            {"CHART": 1},
+        )
+
+        self.assertTrue(
+            any(
+                "unsupported" in warning.lower()
+                for warning in result["warnings"]
+            )
+        )
+
+        unsupported_reference = next(
+            reference
+            for reference in result["source_references"]
+            if reference["type"] == "unsupported"
+        )
+
+        self.assertEqual(
+            unsupported_reference["shape_name"],
+            "Revenue Chart",
+        )
+
     def test_empty_pptx(self):
         file_path = self.test_dir / "empty.pptx"
 
@@ -333,6 +512,39 @@ class TestDocumentExtraction(unittest.TestCase):
         self.assertIn("Application Deadline", result["content"])
         self.assertIn("2026-12-25", result["content"])
 
+    def test_missing_format_dependency_returns_structured_error(self):
+        file_path = self.test_dir / "dependency_test.docx"
+        Document().save(file_path)
+
+        scenarios = [
+            (
+                ModuleNotFoundError("No module named 'docx'"),
+                "missing_dependency",
+            ),
+            (
+                ImportError("Simulated dependency import failure"),
+                "dependency_import_error",
+            ),
+        ]
+
+        for import_error, expected_type in scenarios:
+            with self.subTest(error_type=expected_type):
+                with patch.dict(
+                    "scripts.extract_document._DEPENDENCY_ERRORS",
+                    {"docx": import_error},
+                ):
+                    result = extract_document(file_path)
+
+                self.assertEqual(result["status"], "error")
+                self.assertEqual(
+                    result["errors"]["items"][0]["error_type"],
+                    expected_type,
+                )
+                self.assertEqual(
+                    result["errors"]["items"][0]["stage"],
+                    "dependency_loading",
+                )
+
     def test_missing_file(self):
         result = extract_document(
             self.test_dir / "missing.pdf"
@@ -341,10 +553,82 @@ class TestDocumentExtraction(unittest.TestCase):
         self.assertEqual(result["status"], "error")
         self.assertIn("does not exist", result["error"])
 
+    def test_validation_classifies_file_not_found(self):
+        file_path = self.test_dir / "missing_classification.pdf"
+
+        with patch(
+            "scripts.extract_document.Path.stat",
+            side_effect=FileNotFoundError("simulated missing file"),
+        ):
+            result = validate_document(file_path)
+
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["error_type"], "file_not_found")
+
+    def test_validation_classifies_permission_denied(self):
+        file_path = self.test_dir / "permission.pdf"
+        file_path.write_bytes(b"%PDF-1.4\\n")
+
+        with patch(
+            "scripts.extract_document.Path.stat",
+            side_effect=PermissionError("simulated permission denial"),
+        ):
+            result = validate_document(file_path)
+
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["error_type"], "permission_denied")
+        self.assertIn("Permission denied", result["error"])
+
+    def test_extraction_preserves_filesystem_error_classification(self):
+        file_path = self.test_dir / "permission_propagation.pdf"
+        file_path.write_bytes(b"%PDF-1.4\\n")
+
+        with patch(
+            "scripts.extract_document.Path.stat",
+            side_effect=PermissionError("simulated permission denial"),
+        ):
+            result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(
+            result["errors"]["items"][0]["error_type"],
+            "permission_denied",
+        )
+        self.assertEqual(
+            result["errors"]["items"][0]["stage"],
+            "document_validation",
+        )
+
+    def test_validation_classifies_filesystem_error(self):
+        file_path = self.test_dir / "filesystem_error.pdf"
+        file_path.write_bytes(b"%PDF-1.4\\n")
+
+        with patch(
+            "scripts.extract_document.Path.stat",
+            side_effect=OSError("simulated filesystem failure"),
+        ):
+            result = validate_document(file_path)
+
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["error_type"], "filesystem_access_error")
+        self.assertIn("Unable to access", result["error"])
+
     def test_unsupported_format(self):
         result = extract_document(
             self.test_dir / "sample.zip"
         )
+
+        self.assertEqual(result["status"], "error")
+        self.assertIn("Unsupported", result["error"])
+
+    def test_json_input_format_is_not_supported(self):
+        file_path = self.test_dir / "sample.json"
+        file_path.write_text(
+            '{"document": "ActionLens test"}',
+            encoding="utf-8",
+        )
+
+        result = extract_document(file_path)
 
         self.assertEqual(result["status"], "error")
         self.assertIn("Unsupported", result["error"])
@@ -536,27 +820,42 @@ class TestDocumentExtraction(unittest.TestCase):
         self.assertEqual(result["status"], "error")
         self.assertIn("corrupted data", result["error"])
 
-    def test_docx_table_extraction(self):
-        file_path = self.test_dir / "table_document.docx"
+    def test_docx_header_and_footer_extraction(self):
+        file_path = self.test_dir / "header_footer.docx"
 
         document = Document()
+        section = document.sections[0]
 
-        document.add_paragraph("Scholarship Information")
+        section.header.paragraphs[0].text = "ActionLens Header"
+        section.footer.paragraphs[0].text = "ActionLens Footer"
 
-        table = document.add_table(rows=2, cols=2)
-        table.cell(0, 0).text = "Scholarship"
-        table.cell(0, 1).text = "Amount"
-        table.cell(1, 0).text = "Merit Scholarship"
-        table.cell(1, 1).text = "25000"
-
+        document.add_paragraph("Main document content")
         document.save(file_path)
 
         result = extract_document(file_path)
 
         self.assertEqual(result["status"], "success")
-        self.assertIn("Scholarship", result["content"])
-        self.assertIn("Merit Scholarship", result["content"])
-        self.assertIn("25000", result["content"])
+        self.assertIn("ActionLens Header", result["content"])
+        self.assertIn("ActionLens Footer", result["content"])
+        self.assertIn("Main document content", result["content"])
+
+        header_references = [
+            reference
+            for reference in result["source_references"]
+            if reference.get("part") == "header"
+        ]
+
+        footer_references = [
+            reference
+            for reference in result["source_references"]
+            if reference.get("part") == "footer"
+        ]
+
+        self.assertTrue(header_references)
+        self.assertTrue(footer_references)
+
+        self.assertEqual(header_references[0]["section"], 1)
+        self.assertEqual(footer_references[0]["section"], 1)
 
     def test_docx_preserves_document_order(self):
         file_path = self.test_dir / "ordered_document.docx"
@@ -583,6 +882,28 @@ class TestDocumentExtraction(unittest.TestCase):
 
         self.assertEqual(sections[0]["text"], "Introduction")
         self.assertEqual(sections[2]["text"], "Important Instructions")
+
+    def test_docx_table_extraction(self):
+        file_path = self.test_dir / "table_document.docx"
+
+        document = Document()
+
+        document.add_paragraph("Scholarship Information")
+
+        table = document.add_table(rows=2, cols=2)
+        table.cell(0, 0).text = "Scholarship"
+        table.cell(0, 1).text = "Amount"
+        table.cell(1, 0).text = "Merit Scholarship"
+        table.cell(1, 1).text = "25000"
+
+        document.save(file_path)
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "success")
+        self.assertIn("Scholarship", result["content"])
+        self.assertIn("Merit Scholarship", result["content"])
+        self.assertIn("25000", result["content"])
 
     def test_docx_nested_table_extraction(self):
         file_path = self.test_dir / "nested_table.docx"
@@ -728,9 +1049,356 @@ class TestDocumentExtraction(unittest.TestCase):
 
         result = extract_document(file_path)
 
-        self.assertEqual(result["status"], "error")
-        self.assertIn("Extraction failed", result["error"])
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["extraction_status"], "partially_successful")
+        self.assertIn("Name", result["content"])
+        self.assertEqual(len(result["errors"]["items"]), 1)
+        self.assertEqual(result["metadata"]["completeness"]["status"], "partial")
 
+
+
+
+    def test_invalid_utf8_latin1_fallback_is_recorded(self):
+        file_path = self.test_dir / "latin1_fallback.txt"
+        file_path.write_bytes(b"Caf\xe9\x81 document")
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["metadata"]["encoding"], "latin-1")
+        self.assertTrue(result["metadata"]["encoding_fallback_used"])
+        self.assertIn("Café", result["content"])
+        self.assertTrue(
+            any("latin-1 fallback" in warning.lower() for warning in result["warnings"])
+        )
+
+    def test_mc04_txt_cp1252_fallback_is_recorded(self):
+        file_path = self.test_dir / "cp1252.txt"
+        file_path.write_bytes("café".encode("cp1252"))
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["metadata"]["encoding"], "cp1252")
+        self.assertTrue(result["metadata"]["encoding_fallback_used"])
+        self.assertEqual(result["source_references"][0]["text"], "café")
+        self.assertTrue(any("fallback" in warning.lower() for warning in result["warnings"]))
+
+    def test_mc04_csv_semicolon_delimiter_is_detected(self):
+        file_path = self.test_dir / "semicolon.csv"
+        file_path.write_text("name;city\nAda;London\n", encoding="utf-8")
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["metadata"]["delimiter"], ";")
+        self.assertIn(["Ada", "London"], [
+            reference["values"] for reference in result["source_references"]
+        ])
+
+    def test_mc04_csv_tab_and_pipe_delimiters_are_detected(self):
+        test_cases = [
+            (
+                "tab_delimited.csv",
+                "name\tcity\nAda\tLondon\n",
+                "\t",
+            ),
+            (
+                "pipe_delimited.csv",
+                "name|city\nAda|London\n",
+                "|",
+            ),
+        ]
+
+        for filename, csv_content, expected_delimiter in test_cases:
+            with self.subTest(delimiter=repr(expected_delimiter)):
+                file_path = self.test_dir / filename
+                file_path.write_text(csv_content, encoding="utf-8")
+
+                result = extract_document(file_path)
+
+                self.assertEqual(result["status"], "success")
+                self.assertEqual(
+                    result["metadata"]["delimiter"],
+                    expected_delimiter,
+                )
+
+                extracted_rows = [
+                    reference["values"]
+                    for reference in result["source_references"]
+                ]
+
+                self.assertIn(["Ada", "London"], extracted_rows)
+
+    def test_mc04_csv_cp1252_fallback_is_recorded(self):
+        file_path = self.test_dir / "cp1252.csv"
+        file_path.write_bytes("name,city\nAndré,Montréal\n".encode("cp1252"))
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["metadata"]["encoding"], "cp1252")
+        self.assertTrue(result["metadata"]["encoding_fallback_used"])
+        self.assertTrue(any(
+            "André" in value
+            for reference in result["source_references"]
+            for value in reference["values"]
+        ))
+
+    def test_mc04_markdown_references_include_current_heading(self):
+        file_path = self.test_dir / "headings.md"
+        file_path.write_text("# Overview\nIntro\n## Details\nBody\n", encoding="utf-8")
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["source_references"][1]["heading"], "Overview")
+        self.assertEqual(result["source_references"][3]["heading"], "Details")
+        self.assertEqual(result["source_references"][3]["line"], 4)
+
+    def test_mc04_xlsx_formula_metadata_discloses_unverified_results(self):
+        from openpyxl import Workbook
+
+        file_path = self.test_dir / "formula_metadata.xlsx"
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet["A1"] = "=1+2"
+        workbook.save(file_path)
+        workbook.close()
+
+        result = extract_document(file_path)
+
+        self.assertEqual(result["metadata"]["formula_count"], 1)
+        self.assertTrue(result["metadata"]["formula_cells_present"])
+        self.assertEqual(result["metadata"]["cached_formula_results"], "not_read")
+        self.assertEqual(result["metadata"]["formula_calculation"], "not_performed")
+        self.assertTrue(any(
+            "cached results were not read" in warning.lower()
+            for warning in result["warnings"]
+        ))
+
+
+    def test_validate_document_valid_file(self):
+        file_path = self.test_dir / "valid.txt"
+        file_path.write_text("ActionLens validation test", encoding="utf-8")
+
+        result = validate_document(file_path)
+
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["filename"], "valid.txt")
+        self.assertEqual(result["format"], "txt")
+        self.assertIsNone(result["error"])
+
+    def test_validate_document_invalid_pdf(self):
+        file_path = self.test_dir / "invalid.pdf"
+        file_path.write_text("This is not a PDF file.", encoding="utf-8")
+
+        result = validate_document(file_path)
+
+        self.assertFalse(result["valid"])
+        self.assertIn("Invalid PDF", result["error"])
+
+    def test_validate_document_unsupported_format(self):
+        file_path = self.test_dir / "unsupported.xyz"
+        file_path.write_text("Unsupported document", encoding="utf-8")
+
+        result = validate_document(file_path)
+
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["error"], "Unsupported file format.")
+
+
+
+    def test_all_pdf_pages_fail_returns_failed_status(self):
+        file_path = self.test_dir / "all_pages_fail.pdf"
+
+        pdf = canvas.Canvas(str(file_path), pagesize=A4)
+        pdf.drawString(72, 780, "Placeholder PDF")
+        pdf.save()
+
+        broken_page_1 = Mock()
+        broken_page_1.extract_text.side_effect = RuntimeError("Page 1 unreadable")
+
+        broken_page_2 = Mock()
+        broken_page_2.extract_text.side_effect = RuntimeError("Page 2 unreadable")
+
+        with patch(
+            "scripts.extract_document.PdfReader",
+            return_value=Mock(pages=[broken_page_1, broken_page_2]),
+        ):
+            result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["extraction_status"], "failed")
+        self.assertEqual(result["content"], "")
+        self.assertEqual(len(result["errors"]["items"]), 2)
+        self.assertEqual(result["metadata"]["pages_failed"], 2)
+
+    def test_docx_partial_extraction_preserves_previous_content(self):
+        file_path = self.test_dir / "partial.docx"
+
+        source_document = Document()
+        source_document.add_paragraph("Preserved paragraph content")
+        source_document.save(file_path)
+
+        loaded_document = Document(file_path)
+        paragraph = loaded_document.paragraphs[0]
+
+        def failing_iterator():
+            yield paragraph
+            raise RuntimeError("DOCX iteration interrupted")
+
+        fake_document = Mock()
+        fake_document.iter_inner_content = failing_iterator
+
+        with patch(
+            "scripts.extract_document.Document",
+            return_value=fake_document,
+        ):
+            result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["extraction_status"], "partially_successful")
+        self.assertIn("Preserved paragraph content", result["content"])
+        self.assertEqual(result["metadata"]["blocks_processed"], 1)
+        self.assertEqual(result["metadata"]["blocks_failed"], 1)
+        self.assertFalse(result["errors"]["items"][0]["recoverable"] is False)
+        self.assertTrue(result["errors"]["items"])
+        self.assertTrue(result["warnings"])
+
+    def test_pptx_partial_shape_extraction_preserves_other_shapes(self):
+        file_path = self.test_dir / "partial.pptx"
+
+        presentation = Presentation()
+        presentation.slides.add_slide(presentation.slide_layouts[6])
+        presentation.save(file_path)
+
+        good_shape = Mock()
+        good_shape.has_text_frame = True
+        good_shape.text = "Preserved slide text"
+        good_shape.has_table = False
+
+        broken_shape = Mock(
+            has_text_frame=property(
+                lambda self: (_ for _ in ()).throw(
+                    RuntimeError("Shape extraction failed")
+                )
+            )
+        )
+
+        class BrokenShape:
+            @property
+            def has_text_frame(self):
+                raise RuntimeError("Shape extraction failed")
+
+        fake_slide = Mock()
+        fake_slide.shapes = [good_shape, BrokenShape()]
+
+        fake_presentation = Mock()
+        fake_presentation.slides = [fake_slide]
+
+        with patch(
+            "scripts.extract_document.Presentation",
+            return_value=fake_presentation,
+        ):
+            result = extract_document(file_path)
+
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["extraction_status"], "partially_successful")
+        self.assertIn("Preserved slide text", result["content"])
+        self.assertEqual(result["metadata"]["partially_processed_slides"], 1)
+        self.assertEqual(result["metadata"]["shapes_failed"], 1)
+        self.assertTrue(result["errors"]["items"])
+        self.assertTrue(result["warnings"])
+
+
+    def _finalize_with_completeness(self, completeness, content="Sample extracted content"):
+        return _finalize_result(
+            "sample.txt",
+            "txt",
+            {
+                "content_parts": [content] if content else [],
+                "source_references": [],
+                "warnings": [],
+                "errors": [],
+                "metadata": {
+                    "format": "txt",
+                    "completeness": {"status": completeness},
+                    "truncated": False,
+                },
+            },
+        )
+
+    def test_partial_completeness_cannot_report_success(self):
+        result = self._finalize_with_completeness("partial")
+
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["extraction_status"], "partially_successful")
+        self.assertIn("Sample extracted content", result["content"])
+        self.assertTrue(result["warnings"])
+
+    def test_failed_completeness_cannot_report_success(self):
+        result = self._finalize_with_completeness("failed")
+
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["extraction_status"], "failed")
+        self.assertIsNotNone(result["error"])
+        self.assertTrue(result["errors"]["items"])
+
+    def test_failed_completeness_preserves_existing_content(self):
+        result = self._finalize_with_completeness(
+            "failed",
+            content="Previously extracted content",
+        )
+
+        self.assertEqual(result["extraction_status"], "failed")
+        self.assertIn("Previously extracted content", result["content"])
+
+    def test_unknown_completeness_with_content_is_partial(self):
+        result = self._finalize_with_completeness("unknown")
+
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["extraction_status"], "partially_successful")
+        self.assertTrue(result["warnings"])
+
+    def test_unknown_completeness_without_content_is_failed(self):
+        result = self._finalize_with_completeness("unknown", content="")
+
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["extraction_status"], "failed")
+        self.assertIsNotNone(result["error"])
+
+    def test_missing_completeness_does_not_imply_success(self):
+        result = _finalize_result(
+            "sample.txt",
+            "txt",
+            {
+                "content_parts": ["Some content"],
+                "source_references": [],
+                "warnings": [],
+                "errors": [],
+                "metadata": {"format": "txt", "truncated": False},
+            },
+        )
+
+        self.assertEqual(result["extraction_status"], "partially_successful")
+        self.assertEqual(result["metadata"]["completeness"]["status"], "unknown")
+
+    def test_explicit_blocked_status_is_preserved(self):
+        result = _finalize_result(
+            "sample.txt",
+            "txt",
+            {
+                "content_parts": [],
+                "source_references": [],
+                "warnings": [],
+                "errors": [],
+                "metadata": {
+                    "format": "txt",
+                    "completeness": {"status": "failed"},
+                },
+            },
+            forced_status="blocked",
+        )
+
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["extraction_status"], "blocked")
 
 class TestDocumentExtractionCLI(unittest.TestCase):
 
@@ -774,6 +1442,24 @@ class TestDocumentExtractionCLI(unittest.TestCase):
         self.assertEqual(output["status"], "success")
         self.assertEqual(output["format"], "txt")
         self.assertIn("INR 25000", output["content"])
+        self.assertEqual(output["extraction_status"], "successful")
+        self.assertIn("completeness", output["metadata"])
+        self.assertIn("errors", output)
+
+    def test_cli_partial_csv_returns_usable_json(self):
+        file_path = self.test_dir / "partial.csv"
+        file_path.write_text(
+            'Name,Description\nVivek,"Unclosed quotation',
+            encoding="utf-8",
+        )
+
+        result = self.run_cli(file_path)
+
+        self.assertEqual(result.returncode, 0)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "partial")
+        self.assertEqual(output["extraction_status"], "partially_successful")
+        self.assertIn("Name", output["content"])
 
     def test_cli_missing_file(self):
         file_path = self.test_dir / "missing.txt"
@@ -798,6 +1484,20 @@ class TestDocumentExtractionCLI(unittest.TestCase):
         output = json.loads(result.stdout)
 
         self.assertEqual(output["status"], "error")
+
+    def test_cli_json_input_is_not_supported(self):
+        file_path = self.test_dir / "sample.json"
+        file_path.write_text(
+            '{"document": "ActionLens test"}',
+            encoding="utf-8",
+        )
+
+        result = self.run_cli(file_path)
+
+        self.assertEqual(result.returncode, 1)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "error")
+        self.assertIn("Unsupported", output["error"])
 
     def test_cli_missing_argument(self):
         result = self.run_cli()

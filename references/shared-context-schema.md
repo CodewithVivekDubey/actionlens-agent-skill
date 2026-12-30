@@ -168,6 +168,13 @@ Stores information about the current ActionLens processing session.
 
 The session status must reflect the overall processing state, not just one document or stage.
 
+`session.status` represents the outcome of the complete processing session.
+It is separate from `documents.overall_status`. Document processing may be
+complete even when a later session stage remains partially completed, blocked,
+or failed. Session status must account for all relevant processing stages,
+not just the document collection.
+
+
 ---
 
 ## 6. Section 2 — Request
@@ -210,7 +217,7 @@ Maintains independent records for every document included in the request.
 
 - A document collection.
 - Individual document records.
-- Overall document processing information.
+- `overall_status`: aggregate processing state of the document collection.
 
 ### Document Record Fields
 
@@ -244,6 +251,26 @@ Maintains independent records for every document included in the request.
 - `partially_completed`
 - `failed`
 - `blocked`
+
+
+### Document Collection Aggregate Status
+
+`documents.overall_status` uses the same six status values listed above.
+It may remain `null` until an aggregate outcome is established.
+
+The collection status summarizes all current document outcomes; it does not
+replace or overwrite individual `processing_status` values.
+
+For example, a collection with one completed document and one failed document
+may have `overall_status: partially_completed`, while retaining each
+document's individual status.
+
+The runtime must calculate and verify the collection aggregate using all
+relevant document records. JSON Schema validates the allowed vocabulary but
+does not calculate or verify aggregate consistency.
+
+The session status must not be derived solely from the document collection
+status because the session also includes other processing stages.
 
 ### Rules
 
@@ -314,6 +341,94 @@ Maintains overall and document-specific security assessments, privacy risks, and
 | `user_review_required` | Boolean | Whether user review is required. |
 | `processing_restrictions` | Array | Security-related processing restrictions. |
 | `privacy_warnings` | Array | Privacy notices and warnings. |
+| `provider_processing` | Object | Provider disclosure, assessment, transfer lifecycle, event history, and limitations. |
+
+
+
+### Provider Processing Lifecycle
+
+The required `provider_processing` object records the provider-disclosure
+and transfer lifecycle. It is separate from sensitive-data findings and does
+not prove that a content scan or provider upload actually occurred.
+
+| Field | Type | Purpose |
+|---|---|---|
+| `disclosure_status` | String | Disclosure lifecycle state. |
+| `disclosure_presented_at` | String or null | Time the disclosure was presented. |
+| `disclosure_acknowledged_at` | String or null | Time acknowledgement was recorded. |
+| `disclosure_reference` | String or null | Reference to the applicable disclosure. |
+| `processing_route` | String | Local, host-managed, external-provider, mixed, or unknown route. |
+| `transfer_control` | String | ActionLens, host, shared, or unknown transfer-control boundary. |
+| `provider_name` | String or null | Provider identity when known. |
+| `sensitive_data_assessment_status` | String | Assessment timing and outcome state. |
+| `sensitive_data_assessed_at` | String or null | Time the assessment was recorded. |
+| `transfer_status` | String | Transfer lifecycle state. |
+| `transfer_started_at` | String or null | Transfer initiation time. |
+| `transfer_completed_at` | String or null | Transfer completion time. |
+| `transfer_evidence_reference` | String or null | Evidence supporting a completed transfer. |
+| `limitation_reason` | String or null | Explanation of a control or processing limitation. |
+| `history` | Array | Provider-processing lifecycle events. |
+| `warnings` | Array | Relevant privacy and transfer limitations. |
+
+Allowed disclosure states:
+
+- `pending`
+- `presented`
+- `acknowledged`
+- `declined`
+- `unavailable`
+- `not_required`
+
+Allowed processing routes:
+
+- `local`
+- `host_managed`
+- `external_provider`
+- `mixed`
+- `unknown`
+
+Allowed transfer-control values:
+
+- `actionlens_controlled`
+- `host_controlled`
+- `shared_control`
+- `unknown`
+
+Allowed sensitive-data assessment states:
+
+- `pending`
+- `completed_before_transfer`
+- `completed_after_transfer`
+- `unavailable`
+- `not_applicable`
+
+Allowed transfer states:
+
+- `not_started`
+- `blocked`
+- `initiated`
+- `completed`
+- `failed`
+- `unverified`
+- `not_applicable`
+
+Lifecycle history event types include disclosure presentation, acknowledgement
+and decline; sensitive-data assessment completion; transfer initiation,
+completion, blocking and failure; and limitation recording.
+
+An ActionLens-controlled external-provider transfer requires recorded
+disclosure acknowledgement and an assessment completed before transfer.
+A declined disclosure cannot be represented as a permitted transfer.
+Initiated transfers require a start timestamp. Completed transfers require
+start and completion timestamps plus an evidence reference.
+
+Host-controlled processing must preserve its control limitation; the schema
+and helper do not establish that ActionLens can intercept or block host
+behavior.
+
+The lifecycle helper validates records and returns an updated record with
+the new event. It does not perform uploads, automatically detect sensitive
+content, establish legal consent, or enforce provider-side controls.
 
 ### Security Assessment Statuses
 
@@ -442,6 +557,17 @@ Records how each document was accessed and maintains independent access results 
 | `pasted_text_access` | Object | Pasted-text access result. |
 | `partial_access` | Boolean | Whether content access was incomplete. |
 | `limitations` | Array | Access-related limitations. |
+
+### Access Attempt History
+
+Each document access record may contain `attempt_history`, an ordered array
+of attempts. Each attempt records its identifier, sequence number, method,
+outcome, reason, and limitations.
+
+When fallback occurs, preserve the failed attempt and append the next attempt;
+do not overwrite earlier attempts. Schema validation checks each record's
+structure. Append-only behavior and sequence consistency require runtime
+orchestration and are not enforced by JSON Schema alone.
 
 ### Access Methods
 
@@ -877,12 +1003,15 @@ Stores information about the report generated from the analysis.
 | Field | Type | Purpose |
 |---|---|---|
 | `generation_status` | String | Report generation state. |
-| `output_type` | String | Generated output type. |
+| `output_type` | String or null | Actual generated output type; null while pending or unsuccessful. |
 | `report_structure` | Array | Sections included in the report. |
 | `report_reference` | String or null | Reference to the generated report. |
 | `generated_at` | String or null | Report generation timestamp. |
 | `generation_warnings` | Array | Report generation warnings. |
 | `limitations_disclosed` | Array | Limitations included in the report. |
+| `missing_sections` | Array | Sections omitted from a partially generated output. |
+| `generation_failure_reason` | String or null | Reason generation failed or was blocked. |
+| `generation_error_ids` | Array | References to matching records in `errors.items`. |
 
 ### Generation Statuses
 
@@ -912,6 +1041,14 @@ An output type must only be used when the corresponding output has actually been
 - Preserve generation warnings.
 - Do not claim an export format is available unless implemented and tested.
 - Disclose material processing limitations.
+- Pending generation must not claim an output type or generation timestamp.
+- Generated and partially generated outputs must record an actual output type and timestamp.
+- Partial generation requires non-empty `missing_sections` and disclosed limitations.
+- Failed or blocked generation requires a failure reason and existing error references; it must not claim a generated format or timestamp.
+
+`generation_error_ids` must resolve against `errors.items`. The integrity helper
+checks these references. Schema format labels alone do not establish
+implementation or format support.
 
 ---
 
@@ -932,6 +1069,8 @@ Records the quality, accuracy, and privacy inspection performed on the generated
 | `issues_detected` | Array | Identified report issues. |
 | `corrections_required` | Array | Required corrections. |
 | `reinspection_required` | Boolean | Whether another inspection is necessary. |
+| `inspection_history` | Array | Append-only structured inspection-attempt records. |
+| `correction_history` | Array | Append-only correction application events. |
 
 ### Inspection Statuses
 
@@ -970,6 +1109,18 @@ May include:
 - Revalidate material finding corrections.
 - Do not deliver output that remains blocked by an unresolved critical issue.
 - Do not claim checks were performed when the necessary inspection capability is unavailable.
+- Preserve each inspection attempt with a unique ID, sequential number,
+  timestamp, trigger, outcome, quality checks, privacy checks, detected issues,
+  required corrections, and limitations.
+- Enforce the configured maximum inspection-attempt count.
+- Record correction application status and material-change classification.
+- Applied or partially applied material claim/evidence corrections require
+  MC-06 finding revalidation.
+- Non-material corrections must not claim evidence revalidation.
+- Record each reinspection as a new history entry; never overwrite earlier attempts.
+
+The package helper enforces the configured attempt limit and record structure.
+Runtime invocation and persistence are separate integration requirements.
 
 ---
 
@@ -988,6 +1139,8 @@ Tracks whether the inspected report was delivered to the user.
 | `delivered_at` | String or null | Delivery timestamp. |
 | `delivery_warnings` | Array | Delivery limitations or warnings. |
 | `undelivered_sections` | Array | Sections that could not be delivered. |
+| `delivery_confirmation_reference` | String or null | ID of the recorded delivery confirmation. |
+| `delivery_confirmation_history` | Array | Structured delivery confirmation records. |
 
 ### Delivery Statuses
 
@@ -1003,6 +1156,16 @@ Tracks whether the inspected report was delivered to the user.
 - Preserve delivery limitations.
 - Do not treat report generation as proof of successful delivery.
 - Do not mark user action items as completed merely because recommendations were delivered.
+- Delivery requires generated or partially generated output, a matching latest
+  passing inspection record, no outstanding reinspection, no failed or
+  partially applied corrections, and no findings awaiting revalidation.
+- Every confirmed delivery requires a unique confirmation ID, timestamp,
+  method, and evidence reference.
+- A partial delivery requires non-empty undelivered sections; a complete
+  delivery must not list undelivered sections.
+
+These fields define a package-level delivery contract. They do not by
+themselves establish external delivery or host-runtime integration.
 
 ---
 
@@ -1010,18 +1173,55 @@ Tracks whether the inspected report was delivered to the user.
 
 ### Purpose
 
-Records the status of temporary processing data cleanup and session closure.
+Records individual temporary-resource cleanup outcomes, cleanup attempts,
+independent verification, aggregate cleanup status, and session-closure
+limitations.
 
 ### Fields
 
 | Field | Type | Purpose |
 |---|---|---|
-| `cleanup_status` | String | Overall cleanup result. |
-| `temporary_files` | Object | Temporary file cleanup information. |
-| `temporary_copies` | Object | Temporary copy cleanup information. |
-| `processing_data` | Object | Processing data cleanup information. |
+| `cleanup_status` | String | Aggregate cleanup result. |
+| `temporary_files` | Object | Group containing temporary-file resources in its `items` array. |
+| `temporary_copies` | Object | Group containing temporary-copy resources in its `items` array. |
+| `processing_data` | Object | Group containing processing-data resources in its `items` array. |
 | `cleanup_warnings` | Array | Cleanup limitations and warnings. |
-| `provider_retention_disclosure` | String or null | Host provider retention limitation. |
+| `provider_retention_disclosure` | String or null | Provider retention limitation; not proof of provider-side deletion. |
+
+### Resource Lifecycle Records
+
+Each resource records:
+
+- `resource_id`: Unique resource identifier.
+- `resource_type`: Resource category or type.
+- `cleanup_status`: Current resource-level cleanup status.
+- `attempt_history`: Append-only history of cleanup attempts.
+- `verification_history`: Separate history of verification records.
+- `attempted_at`, `verified_at`, `verification_method`, and `details`:
+  Resource-level attempt and verification details supported by the schema.
+
+Each `attempt_history` entry records:
+
+- `attempt_id`: Unique attempt identifier.
+- `attempt_number`: Sequential attempt number.
+- `attempted_at`: Attempt timestamp.
+- `operation`: Cleanup operation.
+- `attempt_method`: Method used.
+- `attempt_result`: `succeeded`, `partially_succeeded`, `failed`, or `unavailable`.
+- `details`: Optional explanatory details.
+- `error_id`: Optional reference to an error record.
+
+Each `verification_history` entry records:
+
+- `verification_id`: Unique verification identifier.
+- `attempt_id`: ID of the cleanup attempt being verified.
+- `verified_at`: Verification timestamp.
+- `verification_status`: `verified`, `not_verified`, or `unavailable`.
+- `verification_method`: Method used to verify the outcome.
+- `evidence_reference`: Evidence reference; required when verification is `verified`.
+
+Verification must refer to the latest applicable cleanup attempt. A verification
+record must not be used to claim success for a failed or unavailable attempt.
 
 ### Cleanup Statuses
 
@@ -1033,13 +1233,34 @@ Records the status of temporary processing data cleanup and session closure.
 - `unavailable`
 - `failed`
 
+### Resource Status Rules
+
+- `completed` requires a successful attempt and a verified verification record.
+- `partially_completed` requires a partially successful attempt and a verified
+  verification record.
+- `attempted_unverified` represents a successful or partially successful
+  attempt without verified completion.
+- `failed` requires a failed cleanup attempt.
+- `unavailable` records an unavailable cleanup operation.
+- `pending` and `not_required` must not imply that cleanup was performed.
+
+### Aggregate Status Rules
+
+The overall `cleanup_status` must agree with the individual resource outcomes.
+Mixed successful and unsuccessful outcomes must not be reported as blanket
+`completed` cleanup. Verified partial outcomes must remain distinguishable
+from fully completed cleanup.
+
 ### Rules
 
 - Record only cleanup operations actually attempted.
-- Distinguish attempted cleanup from verified cleanup.
-- Do not claim secure deletion without verification.
+- Keep cleanup attempts separate from verification records.
+- Preserve prior attempt and verification history.
+- Do not claim secure deletion from an ordinary deletion result.
 - Do not claim control over AI provider-side retention.
+- Provider retention disclosure is not evidence of provider-side deletion.
 - Avoid unnecessary persistence of raw document content.
+- Leave original user documents unchanged.
 
 ---
 
@@ -1077,6 +1298,26 @@ Maintains errors, warnings, and processing limitations across the entire executi
 - `partially_resolved`
 - `unresolved`
 
+### Recovery History
+
+`recovery_history` preserves recovery attempts without deleting the original error.
+
+### Critical Error Impact and Scope
+
+Every error with `critical` severity must specify both fields:
+
+| Field | Allowed values |
+|---|---|
+| `impact_scope` | `document`, `stage`, `session` |
+| `processing_restriction` | `restrict_document`, `block_stage`, `block_session` |
+
+The values must correspond:
+- `document` → `restrict_document`
+- `stage` → `block_stage`
+- `session` → `block_session`
+
+Severity alone must not automatically terminate the entire session. The restriction must match the actual impact.
+
 ### Warning Record Fields
 
 Warnings may contain:
@@ -1087,6 +1328,8 @@ Warnings may contain:
 - `category`
 - `message`
 - `impact`
+- `status` (`active` or `resolved`)
+- `resolution` (required when status is `resolved`)
 
 ### Rules
 
@@ -1417,7 +1660,25 @@ It is an illustrative schema example, not a production runtime implementation or
     "protections_applied": [],
     "user_review_required": false,
     "processing_restrictions": [],
-    "privacy_warnings": []
+    "privacy_warnings": [],
+    "provider_processing": {
+      "disclosure_status": "pending",
+      "disclosure_presented_at": null,
+      "disclosure_acknowledged_at": null,
+      "disclosure_reference": null,
+      "processing_route": "unknown",
+      "transfer_control": "unknown",
+      "provider_name": null,
+      "sensitive_data_assessment_status": "pending",
+      "sensitive_data_assessed_at": null,
+      "transfer_status": "not_started",
+      "transfer_started_at": null,
+      "transfer_completed_at": null,
+      "transfer_evidence_reference": null,
+      "limitation_reason": null,
+      "history": [],
+      "warnings": []
+    }
   },
   "access": {
     "items": [
@@ -1553,7 +1814,18 @@ It is an illustrative schema example, not a production runtime implementation or
     "selection_reason": "The request requires general document analysis.",
     "selection_confidence": "high",
     "selection_status": "selected",
-    "workflow_instructions_reference": "workflows/general.md"
+    "workflow_instructions_reference": "workflows/general.md",
+    "workflow_runs": [
+      {
+        "workflow_name": "general",
+        "role": "primary",
+        "instruction_reference": "workflows/general.md",
+        "instruction_load_status": "loaded",
+        "instruction_load_evidence": ["load-event-1"],
+        "execution_status": "completed",
+        "execution_evidence": ["execution-event-1"]
+      }
+    ]
   },
   "analysis": {
     "analysis_status": "pending",
@@ -1583,7 +1855,10 @@ It is an illustrative schema example, not a production runtime implementation or
     "report_reference": null,
     "generated_at": null,
     "generation_warnings": [],
-    "limitations_disclosed": []
+    "limitations_disclosed": [],
+    "missing_sections": [],
+    "generation_failure_reason": null,
+    "generation_error_ids": []
   },
   "inspection": {
     "inspection_status": "pending",
@@ -1592,32 +1867,57 @@ It is an illustrative schema example, not a production runtime implementation or
     "unsupported_claims": [],
     "issues_detected": [],
     "corrections_required": [],
-    "reinspection_required": false
+    "reinspection_required": false,
+    "inspection_history": [],
+    "correction_history": []
   },
   "delivery": {
     "delivery_status": "pending",
     "delivery_method": null,
     "delivered_at": null,
     "delivery_warnings": [],
-    "undelivered_sections": []
+    "undelivered_sections": [],
+    "delivery_confirmation_reference": null,
+    "delivery_confirmation_history": []
   },
   "cleanup": {
     "cleanup_status": "pending",
     "temporary_files": {
-      "status": "pending"
+      "items": []
     },
     "temporary_copies": {
-      "status": "pending"
+      "items": []
     },
     "processing_data": {
-      "status": "pending"
+      "items": []
     },
     "cleanup_warnings": [],
     "provider_retention_disclosure": null
   },
   "errors": {
     "items": [],
-    "warnings": [],
+    "warnings": [
+      {
+        "warning_id": "warning_001",
+        "stage": "document_extraction",
+        "document_id": "doc_002",
+        "category": "extraction",
+        "message": "Document extraction could not be completed.",
+        "impact": "The document's content is unavailable for downstream analysis.",
+        "status": "active",
+        "resolution": null
+      },
+      {
+        "warning_id": "warning_002",
+        "stage": "content_validation",
+        "document_id": "doc_001",
+        "category": "content_structure",
+        "message": "A content-structure warning was raised during validation.",
+        "impact": "The affected structure required an additional validation check.",
+        "status": "resolved",
+        "resolution": "A subsequent validation check completed successfully."
+      }
+    ],
     "limitations": []
   }
 }
@@ -1682,6 +1982,27 @@ Before a production implementation is accepted, the shared context must be valid
 - Missing processing records must not be interpreted as successful processing.
 - Partial extraction and validation results must remain distinguishable from complete results.
 
+### MC-14 Cross-Record Document Integrity
+
+The package-level validator uses the actual Shared Context collection structure:
+
+- `documents.items` is the authoritative document identity collection.
+- `access.items`, `extraction.items` and `validation.items` are independently checked for known document IDs and duplicate current records.
+- Security findings must identify exactly one document or an explicit set of multiple documents.
+- Every referenced document ID must exist in `documents.items`.
+- Nested findings in document-scoped assessments must identify the same document as their parent assessment.
+- Pre-access and post-access checks, redaction results, lifecycle references and document-specific monitoring events must resolve to known documents.
+- Null monitoring document IDs remain valid for session-level events.
+
+The combined package-level entry point is
+`scripts/validate_document_integrity.py`. It invokes both
+`scripts/validate_evidence_integrity.py` and
+`scripts/validate_multi_document_security.py`.
+
+These semantic checks run after JSON Schema validation when explicitly
+called. They do not provide automatic runtime orchestration or process
+isolation. Runtime integration remains pending under MC-17.
+
 ## 30. Implementation Status
 
 | Component | Status |
@@ -1695,12 +2016,12 @@ Before a production implementation is accepted, the shared context must be valid
 | Error and Warning Structure | Defined |
 | Privacy and Data Minimization Rules | Defined |
 | Illustrative JSON Structure | Documented |
-| Production JSON Schema | Pending |
+| Production JSON Schema | Implemented; schema checks pass |
 | Runtime Context Initialization | Pending |
 | Stage-Level Context Updates | Pending |
-| Context Validation Implementation | Pending |
+| Context Validation Implementation | Package-level checks implemented; runtime invocation pending |
 | Multi-Document Context Runtime | Pending |
-| Automated Schema Tests | Pending |
+| Automated Schema Tests | Implemented; historical canonical regression passed (344 tests); latest canonical regression passed 359 tests on 2026-12-30 (see compatibility-and-testing.md). |
 
 The schema must be implemented and tested before it can be considered an operational runtime component.
 
@@ -1732,3 +2053,155 @@ It connects document processing, capability detection, security, workflow select
 Its purpose is to maintain consistent and traceable information across the complete execution pipeline without losing the user's original objective, document identity, evidence, warnings, or processing limitations.
 
 The schema is finalized at the design level. Its runtime implementation, validation, and automated testing remain future development tasks.
+
+## Evidence and Finding Referential Integrity (MC-05)
+
+The `evidence.items` collection is the authoritative store for evidence
+records. Each evidence record identifies its originating document, actual
+excerpt, source location, excerpt reference, validation status, confidence,
+and limitations.
+
+The actual `excerpt` is the text or value captured from the source.
+`excerpt_reference` is a pointer to the corresponding extracted-content
+location; it is not a substitute for the excerpt itself.
+
+Findings reference authoritative evidence records through `evidence_ids`.
+A finding may cite multiple evidence records, and one evidence record may be
+reused by multiple findings. For cross-document findings, each cited
+evidence record retains its own `document_id`.
+
+`finding.source_references` is optional compatibility/display data.
+Evidence-record source references remain authoritative.
+
+Missing-information findings may have no excerpt evidence when absence is
+the finding. Such findings must identify the search scope and disclose
+limitations; absence from reviewed content must not be presented as proof
+that information does not exist elsewhere.
+
+Evidence confidence and validation status are independent fields.
+
+JSON Schema validates record shape. Cross-record identity, evidence-ID
+resolution, source/document matching, and finding-to-document relationships
+must be checked by `scripts/validate_evidence_integrity.py`. Automatic
+invocation by the full orchestration runtime remains a separate integration
+requirement.
+
+## Finding Lifecycle and Revalidation (MC-06)
+
+A finding may have a lifecycle status of `current`, `needs_revalidation`,
+`superseded`, or `withdrawn`. Lifecycle status is independent of the
+validation outcome: `current` does not mean that a claim is supported.
+
+Each validation attempt records an attempt ID and sequence number, timestamp,
+trigger, exact claim snapshot, evidence IDs used, outcome, and limitations.
+Attempts are appended; earlier attempts must not be overwritten.
+
+A material change to a finding's claim or supporting evidence invalidates
+that finding's previous validation for delivery purposes. Findings that
+depend directly or transitively on the changed finding must also be marked
+`needs_revalidation`.
+
+Revalidation events record the triggering finding, reason, timestamp, and
+change category. Revalidation does not delete earlier validation history.
+
+A new validation attempt must apply to the current claim snapshot and use
+the next sequential attempt number. Superseded and withdrawn findings are
+not revalidated as active findings.
+
+The helper `scripts/finding_lifecycle.py` provides these package-level
+operations and dependency checks. Automatic invocation and persistence by
+the full orchestration runtime remain integration requirements.
+
+## Recommendation and Action Lifecycle (MC-07)
+
+`recommendation_status` records the recommendation-generation outcome:
+`pending`, `generated`, `partially_generated`, `failed`, `blocked`, or
+`not_required`. It is separate from each action item's status.
+
+Recommendations and action items must reference actual finding IDs through
+`related_findings`. The package-level integrity validator checks those
+references against `analysis.findings`.
+
+Action statuses remain `Pending`, `Completed`, and `Blocked`.
+Allowed transitions are enforced by `scripts/recommendation_lifecycle.py`:
+Pending may become Blocked or Completed; Blocked may return to Pending after
+the blocker is resolved, or become Completed after blocker resolution and
+user confirmation. Completed is terminal.
+
+A Completed action requires explicit user confirmation. This confirmation
+does not prove that an external operation was executed or independently
+verified. External execution authorization and external execution
+verification are separate fields.
+
+Generated or presented action items are not automatically persisted.
+The existing `persistence_authorized` and `persistence_status` fields remain
+the authority for persistent saving. Explicit user authorization is
+required before any persistent write. No executable persistence capability
+is claimed by this package correction.
+
+## Intent and Workflow Traceability (MC-08)
+
+Low-confidence intent requires clarification and a recorded reason.
+Clarification state must also be represented in the request section with
+at least one focused question.
+
+A selected workflow requires one primary workflow, a selection reason,
+and exactly one primary workflow run record. There may be zero or one
+supporting workflow. The primary workflow cannot also be a supporting one.
+
+Each workflow run separately records instruction loading and execution.
+`instruction_load_status: loaded` requires load evidence. An execution
+status of in-progress, completed, partially completed, failed, or blocked
+requires loaded instructions and execution evidence.
+
+Loading a workflow instruction file does not mean the workflow was executed.
+A `not_executed` record explicitly represents loaded instructions that were
+not actually followed. The package helper checks these relationships.
+
+The fifteen-stage orchestration does not become operational merely because
+these schema fields and package-level validators exist.
+
+## MC-12 — Security Detection and Lifecycle Schema Additions
+
+The `security` object now requires four additional properties:
+
+| Property | Definition |
+|---|---|
+| `sensitive_data_assessments` | Per-document scanner outcomes, findings, limitations, and scanned character count. |
+| `prompt_injection_assessments` | Per-document heuristic detection result, findings, handling recommendation, prevention status, execution-enforcement status, and limitations. |
+| `redaction_results` | Sanitized text, redaction records, rescan verification, source-modification declaration, and limitations. |
+| `lifecycle` | Current risk and processing state, active pause, risk history, pause history, resume authorizations, events, and warnings. |
+
+The 12 new definitions are:
+
+`securityLifecycleActivePause`, `securityRiskAssessmentEvent`, `securityPauseEvent`, `securityResumeAuthorizationEvent`, `securityProcessingResumedEvent`, `securityLifecycleEvent`, `securityLifecycle`, `sensitiveDataAssessment`, `promptInjectionAssessment`, `textRedactionRecord`, `textRedactionVerification`, and `textRedactionResult`.
+
+The lifecycle event union supports `risk_assessed`, `processing_paused`, `resume_authorized`, and `processing_resumed`. The schema constrains resume authorization to the user and verified controls. Prompt-injection assessment records cannot claim implemented prevention or performed execution enforcement.
+
+The two active schema files are `shared-context.schema.json` and `schemas/shared-context.schema.json`; they must remain byte-for-byte identical. Historical backups are not active schema copies.
+
+Schema validation verifies record structure. It does not prove that a runtime orchestrator enforced a pause or that original-file redaction occurred.
+
+<!-- MC-13: SECURITY MONITORING -->
+## MC-13 — Security Monitoring Schema
+
+The security section now requires a `monitoring` object referencing
+`$defs/securityMonitoring`.
+
+The monitoring object requires:
+
+- `events`: an array of `$defs/securityMonitoringEvent`.
+- `control_evidence`: an array of `$defs/securityControlEvidence`.
+
+Event definitions restrict event types, severity, outcomes, timestamps and
+optional opaque references. Additional properties are rejected.
+
+Control-evidence definitions distinguish implementation status from test
+status, constrain limitation codes and require evidence references when a
+test is marked as passed.
+
+The root `shared-context.schema.json` and `schemas/shared-context.schema.json`
+are maintained as identical copies.
+
+Schema validation confirms that valid monitoring records are accepted and
+unknown event types or passing evidence without references are rejected.

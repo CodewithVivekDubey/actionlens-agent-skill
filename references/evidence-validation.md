@@ -233,3 +233,38 @@ These requirements describe the target implementation. They must not be treated 
 **Status: Architecture defined; implementation pending.**
 
 The evidence validation architecture and its requirements are documented. Runtime validation, source verification and automated quality checks must be implemented and tested separately.
+
+## MC-06 — Validation History and Revalidation
+
+Validation is performed against a specific claim snapshot and its cited
+evidence. Each attempt records its timestamp, trigger, evidence IDs, outcome,
+and limitations. Previous attempts remain part of the finding history.
+
+A material claim or evidence change requires revalidation. The requirement
+propagates to findings that depend directly or transitively on the changed
+finding. These dependent findings must not be delivered as current until
+they have been revalidated.
+
+Document evidence validation does not, by itself, establish external
+real-world truth. Findings and confidence must retain their stated
+limitations.
+
+
+## MC-14 — Combined Document Integrity Validation
+
+The package-level helper `scripts/validate_multi_document_security.py`
+checks document ownership and referential integrity across security records.
+
+The combined entry point `scripts/validate_document_integrity.py` invokes
+both the existing evidence-integrity helper and the multi-document security
+validator. Call it after Shared Context JSON Schema validation.
+
+The combined checks cover document identity, evidence relationships,
+document-scoped security findings and assessments, access/extraction/
+validation records, redaction results, lifecycle references and monitoring
+events.
+
+These checks are implemented and tested at package level. Automatic invocation
+by the complete orchestration runtime, workflow scheduling and process
+isolation remain separate requirements and must not be inferred from these
+tests.

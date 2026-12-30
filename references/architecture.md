@@ -15,7 +15,7 @@ The architecture supports two different execution environments:
 
 The architecture is designed to adapt to the capabilities exposed by the current host rather than assuming that every environment provides identical functionality.
 
-**Implementation status:** The document extraction engine is implemented and tested. The complete orchestration architecture described here is a finalized design and is not yet fully implemented.
+**Implementation status:** The document extraction engine and a partial executable runtime pipeline are implemented and tested. The complete fifteen-stage orchestration, native-first access strategy, and provider-specific host integrations are not yet fully implemented or verified.
 
 ---
 
@@ -251,7 +251,7 @@ ActionLens must select a processing method based on the actual combination of av
 
 ## 6. Document Access Architecture
 
-ActionLens uses a native-first access strategy with intelligent fallback.
+The architecture defines a native-first access strategy with intelligent fallback. Runtime orchestration for native-first access and fallback remains pending; this is a design specification, not a claim of an implemented processing path.
 
 ### 6.1 Access Priority
 
@@ -334,8 +334,10 @@ Current limitations include:
 
 - No OCR for scanned PDFs.
 - No OCR for embedded document images.
-- No guaranteed extraction of cached calculated spreadsheet values.
-- No extraction of PowerPoint image content, charts, visual layout, or speaker notes.
+- Formula cells are extracted as formula text; formulas are not calculated and cached results are not read or verified.
+- Recognized unsupported PowerPoint shapes are reported, but their visual or embedded content is not interpreted. Speaker notes and visual layout are not extracted.
+- Complex DOCX formatting, comments, and tracked changes are not guaranteed to be fully represented.
+- CSV formatting is not preserved; UTF-8 decoding failures may use a recorded CP1252 or Latin-1 fallback.
 - CSV formatting and presentation details are not preserved.
 
 Native AI document-reading capabilities may expose additional content, depending on the host. This must not be confused with the Python extractor's supported functionality.
@@ -717,6 +719,22 @@ ActionLens must not claim control over provider-side retention, deletion, or sec
 
 Detailed controls are documented in `security-and-privacy.md`.
 
+### 13.7 Provider Processing Lifecycle
+
+The `security.provider_processing` record captures disclosure status,
+processing route, transfer-control boundary, assessment timing, transfer
+status, evidence references, warnings, and lifecycle history.
+
+For ActionLens-controlled external-provider transfers, the package-level
+lifecycle validator checks for recorded disclosure acknowledgement and
+pre-transfer assessment. Host-managed processing must retain an explicit
+control limitation.
+
+This is lifecycle validation, not a provider integration. It does not upload
+documents, automatically detect sensitive content, enforce host transfer
+behavior, or control provider retention and deletion.
+
+
 ---
 
 ## 14. Multi-Document Architecture
@@ -795,6 +813,7 @@ Examples include:
 6. Retry only when a meaningful recovery path exists.
 7. Disclose partial results and limitations.
 8. Never report success when a required stage has failed.
+9. Critical errors must declare their impact scope and corresponding processing restriction. Apply restrictions proportionately to the affected document, stage, or session; severity alone must not imply session-wide termination.
 
 ### 15.3 Revalidation
 
@@ -846,7 +865,7 @@ Possible values:
 
 ### 16.4 Cleanup Status
 
-`cleanup_status` records the cleanup result.
+`cleanup_status` records the aggregate cleanup result.
 
 Possible values:
 
@@ -858,7 +877,31 @@ Possible values:
 - `unavailable`
 - `failed`
 
-ActionLens must not claim secure deletion merely because a temporary file was removed.
+Each cleanup group contains an `items` array. Every resource records its
+identity, type, current cleanup status, append-only `attempt_history`, and
+`verification_history`.
+
+A cleanup attempt records a unique attempt ID, sequential attempt number,
+timestamp, operation, method, result, details, and an optional error ID.
+Attempt results are `succeeded`, `partially_succeeded`, `failed`, or
+`unavailable`.
+
+A separate verification record identifies the attempt being checked,
+records its timestamp, status, method, and evidence reference. Verification
+statuses are `verified`, `not_verified`, or `unavailable`. A verified record
+requires an evidence reference and must refer to the latest applicable attempt.
+
+Resource states distinguish successful but unverified attempts from verified
+completion. A verified successful attempt produces `completed`; a verified
+partial attempt produces `partially_completed`. Failed and unavailable
+attempts must not be represented as completed.
+
+The aggregate cleanup status must reflect the individual resource outcomes.
+Mixed outcomes must not be reported as blanket success. Provider retention
+disclosure is informational and does not establish provider-side deletion.
+
+ActionLens must not claim secure deletion merely because a temporary file was
+removed. Normal deletion does not establish secure erasure.
 
 ### 16.5 Report Structure
 
@@ -867,6 +910,71 @@ Depending on the user's request and selected workflow, the report may include:
 1. Executive Summary.
 2. Key Findings.
 3. Detailed Analysis.
+
+### 16.6 Generation Completeness and Failure Records
+
+Generation state is independent of inspection and delivery state.
+
+- `pending`: no generated format or generation timestamp is claimed.
+- `generated`: an actual output type and generation timestamp are recorded.
+- `partially_generated`: the generated output is accompanied by non-empty
+  missing-section details and disclosed limitations.
+- `failed` or `blocked`: a failure reason and references to existing error
+  records are required. These states must not claim an actual generated format.
+
+`generation_error_ids` references error IDs in `errors.items`. The integrity
+helper checks that these references resolve. Schema format labels do not prove
+that an export format is implemented or supported.
+
+### 16.7 Inspection Attempt Lifecycle
+
+Every inspection is an append-only record in `inspection_history`.
+
+An inspection attempt records:
+
+- Unique inspection attempt ID and sequential attempt number.
+- Inspection timestamp and trigger.
+- Inspection outcome.
+- Quality checks and privacy checks.
+- Unsupported claims, detected issues, and required corrections.
+- Limitations identified during inspection.
+
+The package helper receives a configured `max_attempts` value. It rejects
+duplicate or non-sequential attempts and prevents the configured limit from
+being exceeded. The limit is configuration-driven rather than a universal
+hard-coded retry count.
+
+### 16.8 Correction and Finding Revalidation
+
+Every correction application event is appended to `correction_history` and
+references its inspection attempt.
+
+The event records correction identity, description, application status,
+affected finding IDs, material-change classification, and revalidation state.
+
+Applied or partially applied material claim/evidence changes trigger the
+MC-06 finding lifecycle helper. Affected findings and their dependent findings
+are marked for revalidation. Non-material corrections, such as formatting
+changes, must not trigger or claim evidence revalidation.
+
+A correction record does not itself prove that evidence has been successfully
+revalidated. A subsequent validation attempt must be recorded separately.
+
+### 16.9 Delivery Eligibility and Confirmation
+
+Delivery validation requires a generated or partially generated output, a
+matching latest inspection history record with status `passed` or
+`passed_with_warnings`, no outstanding reinspection requirement, no failed or
+partially applied corrections, and no findings awaiting revalidation.
+
+Every confirmed delivery is represented in `delivery_confirmation_history`
+with a confirmation ID, timestamp, method, and evidence reference.
+
+A partial-delivery confirmation must identify undelivered sections. A
+fully-delivered confirmation must have no undelivered sections.
+
+These package contracts and helper tests do not establish automatic runtime
+invocation, persistence, or external delivery integration.
 4. Evidence and References.
 5. Missing Information.
 6. Contradictions.
@@ -939,19 +1047,21 @@ The architecture includes both implemented components and planned components.
 | JSON Extraction CLI | Implemented and tested. |
 | Basic File Validation | Implemented in the extraction engine. |
 | Extraction Error Handling | Implemented and tested. |
-| Ten Workflow Definitions | Designed; orchestration implementation pending. |
-| Hybrid Capability Detection | Architecture finalized; implementation pending. |
-| Native-First Access Orchestration | Architecture finalized; implementation pending. |
-| Shared Context Runtime | Architecture finalized; implementation pending. |
-| Complete Fifteen-Stage Orchestration | Architecture finalized; implementation pending. |
-| Evidence Validation Engine | Architecture finalized; implementation pending. |
-| Sensitive Data Detection | Architecture finalized; implementation pending. |
-| Prompt Injection Protection | Architecture finalized; implementation pending. |
-| Redaction and Restriction | Architecture finalized; implementation pending. |
-| Output Privacy Inspection | Architecture finalized; implementation pending. |
-| Multi-Document Orchestration | Architecture finalized; implementation pending. |
-| Comprehensive Cleanup Management | Architecture finalized; implementation pending. |
-| Host Compatibility Testing | Pending. |
+| Ten Workflow Definitions | Ten instruction files are present. Runtime loads selected instructions and delegates execution to a configured host adapter; no provider-specific adapter is included. |
+| Hybrid Capability Detection | Implemented in scripts/runtime_capabilities.py and tested; reports local capabilities, not external-host compatibility. |
+| Native-First Access Orchestration | Not implemented; current runtime document ingestion uses explicit local paths and Python extraction. |
+| Shared Context Runtime | Implemented in scripts/runtime_context.py; creates, updates and validates the 18-section Shared Context. |
+| Complete Fifteen-Stage Orchestration | Partial executable runtime pipeline implemented; the full 15-stage contract is not yet automated. |
+| Evidence Validation Engine | Integrity validators and lifecycle checks implemented; autonomous claim-to-source evidence validation is not integrated. |
+| Sensitive Data Detection | Selected-pattern scanning implemented and invoked during runtime document preparation; coverage remains incomplete. |
+| Provider Processing Lifecycle Records | Package-level lifecycle helpers implemented; not connected to actual provider transfer operations. |
+| Provider Upload Integration and Runtime Transfer Enforcement | Provider-processing lifecycle helper implemented; actual upload integration and runtime transfer enforcement remain pending. |
+| Prompt Injection Protection | Heuristic scanning is invoked during runtime preparation; prevention and host tool-execution enforcement remain unimplemented. |
+| Redaction and Restriction | Extracted-text redaction helper implemented; automatic runtime redaction, original-file redaction and full restriction enforcement are not established. |
+| Output Inspection and Delivery Lifecycle | Runtime adapter lifecycle for generation, inspection and authorized delivery implemented; internal output privacy scanning and real host delivery remain adapter-dependent. |
+| Multi-Document Orchestration | Multiple-document preparation and integrity validation supported; independent workflow isolation and scheduling remain unimplemented. |
+| Cleanup Lifecycle Management | Runtime registry, cleanup invocation and verification contracts implemented; actual cleanup requires a configured host adapter. Secure deletion is not claimed. |
+| Host Compatibility Testing | Local CPython 3.14.4 regression verified; real Gemini/Claude and other host adapters not verified. |
 
 This table describes the implementation status at the time of writing and must be updated as development progresses.
 
@@ -1007,4 +1117,83 @@ Its central design principle is to adapt to the actual capabilities of the host 
 
 The architecture separates document extraction from intelligent analysis, maintains a single shared context across execution stages, and requires important findings to remain traceable to their source material.
 
-The current implementation provides the document extraction foundation. The remaining architecture components will be implemented and tested incrementally.
+The current implementation includes the document extraction engine, Shared Context runtime, local capability detection, and a partial executable runtime pipeline. Native-first access, complete fifteen-stage automation, autonomous evidence validation, and provider-specific host integrations remain incomplete or unverified.
+
+## MC-06 — Finding Lifecycle and Revalidation
+
+A material correction to a finding's claim or evidence invalidates the
+previous validation for delivery. ActionLens must mark the changed finding
+and its direct and transitive dependent findings as needing revalidation.
+
+Validation attempts are historical records tied to the claim snapshot and
+evidence IDs assessed during that attempt. New attempts are appended with
+sequential numbering; previous outcomes must remain available.
+
+A finding must not be treated as revalidated merely because its claim text
+or evidence references were edited. A new validation attempt against the
+current claim snapshot is required before delivery.
+
+## MC-07 — Recommendation and Action Lifecycle
+
+Recommendation generation status and individual action status are separate.
+Recommendations use the defined generation outcome vocabulary; action items
+retain Pending, Completed, and Blocked states.
+
+Recommendations and action items reference real finding IDs. Do not use
+free-text descriptions as identifiers.
+
+An action may be marked Completed only after user confirmation. This does
+not mean that an external operation was performed or verified. External
+execution requires separate authorization and its verification result must
+be recorded independently.
+
+Persistent saving remains separate from generation and presentation.
+Action items must not be saved without explicit user authorization.
+
+## MC-08 — Intent and Workflow Boundaries
+
+Intent detection identifies the user's objective separately from the
+document topic. Low-confidence intent requires clarification. Medium
+confidence permits a stated assumption only when ambiguity does not
+materially affect the analysis.
+
+Workflow selection uses user intent and accessible document content.
+Exactly one primary workflow is selected, with zero or one supporting
+workflow when it adds meaningful value. A supporting workflow must not
+duplicate the primary workflow.
+
+Loading workflow instructions and executing a workflow are distinct events.
+The existence or loading of a workflow file is not evidence that its
+instructions were followed.
+
+## MC-12 — Security Implementation Status and Boundaries
+
+The package now includes deterministic sensitive-data scanning, heuristic prompt-injection detection, extracted-text redaction and verification, and a structured risk/pause/resume lifecycle helper.
+
+The implementation is deliberately bounded:
+
+- Sensitive-data detection covers selected recognizable patterns, not every possible sensitive value.
+- Prompt-injection detection is heuristic; prevention and runtime execution enforcement remain unimplemented.
+- Redaction affects extracted text only. Original files and embedded metadata remain unchanged.
+- Lifecycle records represent the intended pause/resume state and authorization history. They do not prove that an orchestrator or host has stopped processing.
+
+These implementation details supersede earlier generic statements that all security detection and redaction implementation was pending. They do not supersede the outstanding runtime-enforcement requirement.
+
+<!-- MC-13: SECURITY MONITORING -->
+## MC-13 — Security Monitoring Component
+
+The package introduces `scripts/security_monitoring.py` as a reusable
+monitoring and control-evidence component.
+
+It provides bounded event creation, immutable append operations,
+caller-logger JSON emission and structured implementation/test evidence.
+
+`scripts/test_environment.py` captures the Python runtime, platform and
+selected dependency versions for test reproducibility.
+
+The monitoring component is currently a package-level capability. It is
+not automatically connected to every workflow, does not create a persistent
+event store and does not configure host logging infrastructure.
+
+Workflow orchestration and runtime event-emission integration remain
+separate verification responsibilities tracked for MC-17.

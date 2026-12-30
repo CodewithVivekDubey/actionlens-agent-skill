@@ -170,13 +170,41 @@ ActionLens must:
 
 ### 5.1 Supported Access Methods
 
-ActionLens uses the following document access methods:
+ActionLens uses three document content access methods:
 
 1. Native AI host document reading.
-2. Authorized local file access.
+2. Python extraction through authorized local file access.
 3. User-provided pasted text.
 
-The system should select the safest available method that provides sufficient document content.
+Local file access, Python execution, and required dependencies are
+independent host capabilities. They must all be available before Python
+extraction is attempted.
+
+The system must select the safest method that provides sufficient content
+for the requested objective.
+
+### 5.1.1 Method-Specific Validation
+
+**Native document reading**
+
+- Verify that actual document content is exposed.
+- Assess whether the available content is sufficient.
+- Preserve source references and disclose inaccessible portions.
+
+**Python extraction**
+
+- Verify authorization and access to the specific file.
+- Verify Python execution and required dependencies independently.
+- Execute the actual extraction script.
+- Validate its exit status and extracted result.
+- Do not infer successful extraction from capability availability alone.
+
+**User-provided pasted text**
+
+- Use only content explicitly supplied by the user.
+- Preserve the original request and identify the supplied-content scope.
+- Disclose missing context or incomplete source content.
+- Do not claim local file access or Python execution when neither occurred.
 
 ### 5.2 File Access Restrictions
 

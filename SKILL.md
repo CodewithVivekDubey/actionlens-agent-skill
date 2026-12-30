@@ -265,7 +265,7 @@ The current Python extractor requires:
 - `openpyxl`
 - `python-pptx`
 
-All four are currently required for script execution because the extractor imports them at module level.
+Dependencies use guarded, format-specific imports. A library is required only when extracting its corresponding document format. Missing dependencies and dependency import failures are returned as structured extraction errors.
 
 A `requirements.txt` declaration does not guarantee automatic dependency installation.
 
@@ -344,13 +344,13 @@ Preserve source references wherever possible.
 
 Examples:
 - PDF: page number
-- DOCX: paragraph, table, or cell
+- DOCX: paragraph, table, cell, and available section header/footer parts
 - XLSX: sheet, cell, or range
 - CSV: row and column
-- PPTX: slide and table cell
+- PPTX: slide, shape index, shape name, shape type, and table cell where applicable
 - TXT/MD: line or section
 
-For PPTX files, slide-level and table-cell references may be available, but they do not necessarily identify individual shapes or provide visual-layout references. Do not imply shape-level traceability unless the extraction method actually provides it.
+For PPTX files, extraction provides shape-level references including slide, shape index, shape name, and shape type. Recognized unsupported shapes such as images, charts, diagrams, and media are reported, but their visual or embedded content is not interpreted. Shape references do not establish visual-layout understanding. Speaker notes and slide-layout content are not extracted.
 
 Track:
 - Extraction method
@@ -461,6 +461,35 @@ Explain relevant limitations:
 - Local processing may reduce external transmission when genuinely available.
 - ActionLens cannot guarantee control over data already transmitted to an external provider.
 - Provider-side retention and deletion depend on the provider's policies and controls.
+
+#### Provider-processing lifecycle record (MC-11)
+
+Maintain a separate provider-processing lifecycle record when relevant
+processing may involve an external AI provider.
+
+- Record whether a privacy disclosure was presented, acknowledged, declined,
+  unavailable, or not required.
+- Record the processing route and who controls the transfer.
+- Preserve the timing and status of any sensitive-data assessment.
+- Record transfer initiation, completion, failure, blocking, or an unverified
+  outcome with timestamps and evidence references where available.
+- Preserve lifecycle events and relevant limitations in shared context.
+
+For an ActionLens-controlled external-provider transfer, the lifecycle
+validator requires a recorded disclosure acknowledgement and a sensitive-data
+assessment completed before transfer initiation.
+
+A disclosure acknowledgement is a lifecycle record; it is not, by itself,
+proof of legally valid consent or authorization.
+
+For host-controlled or shared-control processing, record the actual control
+boundary and its limitations. Do not claim ActionLens can prevent a transfer
+that is controlled by the host.
+
+The provider-processing helper validates and records lifecycle data. It does
+not upload documents, detect sensitive content automatically, block a host
+transfer, or control provider retention and deletion.
+
 
 Do not claim encryption, secure deletion, or provider-side data removal unless the relevant capability is actually implemented and verified.
 
@@ -627,6 +656,9 @@ Assign intent confidence:
 
 ### Stage 8: Workflow Selection
 
+Load the selected workflow instructions before applying them. Record instruction loading separately from actual workflow execution. Do not claim execution merely because a workflow file exists or was loaded.
+
+
 - Select one primary workflow.
 - Add a supporting workflow only when justified.
 - Prioritize explicit user intent.
@@ -672,6 +704,19 @@ Generate a structured report appropriate to the user's objective and selected wo
 
 Record `generation_status` separately.
 
+Generation outcome rules:
+
+- `pending` must not claim an output format or generation timestamp.
+- `generated` and `partially_generated` require an actual output type and
+  generation timestamp.
+- `partially_generated` requires non-empty `missing_sections` and disclosed
+  limitations.
+- `failed` and `blocked` require a failure reason and references to the
+  corresponding records in `errors.items`. They must not claim a generated
+  output format or generation timestamp.
+- Do not advertise an output format merely because its label exists in the
+  schema. The format must actually be implemented and tested.
+
 ### Stage 13: Output Inspection
 
 Inspect the generated report for:
@@ -685,23 +730,70 @@ Inspect the generated report for:
 
 Record `inspection_status` separately.
 
+Inspection lifecycle rules:
+
+- Append every inspection attempt to `inspection_history`; do not overwrite
+  earlier attempts.
+- Preserve a unique attempt ID, sequential attempt number, timestamp, trigger,
+  inspection status, quality and privacy checks, detected issues, required
+  corrections, and limitations.
+- Enforce the configured maximum inspection-attempt limit. Do not silently
+  retry indefinitely or invent a universal hard-coded limit.
+- Append correction application events to `correction_history`.
+- Record whether each correction was applied, partially applied, failed, or
+  not applicable.
+- An applied or partially applied material claim/evidence correction must
+  trigger MC-06 finding revalidation. A non-material formatting correction
+  must not claim evidence revalidation.
+- Repeat inspection after relevant corrections and preserve every attempt.
+
 ### Stage 14: Final Output Delivery
 
 Deliver only appropriately inspected output.
 
 Record `delivery_status` separately.
 
+Delivery eligibility requires:
+
+- Generation status `generated` or `partially_generated`.
+- The latest recorded inspection attempt must be `passed` or
+  `passed_with_warnings`, matching the current inspection status.
+- `reinspection_required` must be false.
+- No failed or partially applied correction may remain unresolved.
+- Findings must not remain in `needs_revalidation` state.
+
+Record delivery confirmation history with a unique confirmation ID, timestamp,
+method, and evidence reference. For `partially_delivered`, identify every
+undelivered section. A fully `delivered` confirmation must not report
+undelivered sections.
+
+Package-level delivery validation does not by itself prove that a host runtime
+has integrated or performed an actual external delivery.
+
 Do not claim external actions were performed unless they were actually authorized and verified.
 
 ### Stage 15: Cleanup and Session Closure
 
-- Remove temporary files when supported.
-- Avoid unnecessary persistence.
-- Ensure logs do not expose secrets.
-- Record cleanup results honestly.
-- Explain cleanup limitations.
+- Track each temporary resource separately under the appropriate cleanup group.
+- Maintain append-only `attempt_history` and separate `verification_history` records for every resource.
+- Append a uniquely identified, sequentially numbered record for every cleanup attempt.
+- Record the operation, method, timestamp, result, and any associated error.
+- Keep cleanup attempts distinct from independent verification records.
+- Tie each verification to the latest cleanup attempt for that resource.
+- A verified cleanup record must include an evidence reference.
+- Aggregate the overall cleanup status from the individual resource outcomes.
+- Preserve mixed outcomes instead of reporting blanket success.
+- Avoid unnecessary persistence and ensure logs do not expose secrets.
+- Leave original user documents unchanged.
 
-Do not claim that data held by an external AI provider has been deleted.
+Use `completed` only when successful cleanup has been verified. Use
+`partially_completed` for verified partial cleanup, and
+`attempted_unverified` when an attempt has not been verified.
+
+Do not claim secure deletion merely because a normal deletion operation
+succeeded. Do not claim that data held by an external AI provider has been
+deleted. Provider retention disclosure is separate from ActionLens-controlled
+resource cleanup.
 
 ## 10. Document Analysis and Evidence Mapping
 
@@ -959,6 +1051,21 @@ Clearly report:
 - Do not hide material limitations.
 - Provide a safe and understandable explanation to the user.
 
+### Package-Level Referential Integrity (MC-14)
+
+After Shared Context JSON Schema validation, package-level cross-record
+integrity checks are available through `scripts/validate_document_integrity.py`.
+
+The combined validator checks evidence relationships and multi-document
+security references, including document-specific findings, assessments,
+access checks, redaction results, lifecycle events and monitoring events.
+It also checks document identity consistency in access, extraction and
+validation records.
+
+This helper must be explicitly invoked after schema validation. Its existence
+does not establish automatic runtime invocation, workflow orchestration,
+process isolation, access-control enforcement or independent runtime scheduling.
+
 ## 18. Capability Transparency
 
 ActionLens is designed to support multiple document formats, host environments, and specialized analysis domains.
@@ -1013,3 +1120,55 @@ Load only the relevant reference documents when needed. Do not assume their cont
 4. Preserve consistency between the primary instructions and supporting documentation.
 5. Do not treat planned architectural capabilities as implemented functionality.
 6. If a reference document is unavailable, disclose the limitation rather than inventing its contents.
+
+## MC-07 — Recommendation and Action Lifecycle
+
+Keep recommendation-generation status separate from action-item status.
+Connect recommendations and actions to valid finding IDs.
+
+Only mark an action Completed after explicit user confirmation. User
+confirmation does not establish external execution verification. Any
+external operation requires separate authorization and independent
+verification reporting.
+
+Generating or presenting action items is not permission to save them.
+Persist action items only after an explicit user request.
+
+## MC-12 — Security Detection and Enforcement Implementation
+
+The following package-level components are implemented:
+
+- `scripts/security_detection.py`: deterministic pattern-based scanning for selected government identifiers, personal contact information, authentication secrets, and financial identifiers. Findings do not retain matched values.
+- `scripts/redaction.py`: `redact_sensitive_data()` masks recognized spans in extracted text and rescans the sanitized result. This is not original-file or metadata redaction.
+- `scripts/prompt_injection_detection.py`: `scan_prompt_injection()` detects selected suspicious instruction patterns. It does not isolate instructions, prevent prompt injection, or enforce tool execution restrictions.
+- `scripts/security_lifecycle.py`: records risk assessments, high/critical pause states, downgrade evidence, user resume authorization, completed rescans, and resume events.
+
+High/critical lifecycle records require affected finding and document identities and an explicit impact scope. Resume requires a below-high reassessment, user authorization, review of pausing findings, completed reassessment of affected documents, and verified controls.
+
+Implementation boundary: lifecycle state recording is not proof that a live orchestrator or host has stopped execution. Runtime enforcement must only be claimed after a processing gate is connected and tested.
+
+The shared-context security object now records `sensitive_data_assessments`, `prompt_injection_assessments`, `redaction_results`, and `lifecycle`. Both active schema copies must remain synchronized.
+
+<!-- MC-13: SECURITY MONITORING -->
+## MC-13 — Security Monitoring and Evidence
+
+ActionLens provides package-level security monitoring helpers in
+`scripts/security_monitoring.py`.
+
+The helpers support controlled security event types, severity levels,
+outcomes, timezone-aware timestamps and opaque identifiers. Events do not
+accept arbitrary message fields or document excerpts.
+
+Structured security events can be emitted through a caller-supplied logger.
+The helper does not configure logging handlers, create log files or establish
+a persistent monitoring service.
+
+Control evidence records distinguish implementation status from test status
+and retain bounded evidence references and controlled limitation codes.
+
+Test environment metadata is captured by `scripts/test_environment.py` and
+stored in `references/MC-13-TEST-ENVIRONMENT.json`.
+
+Runtime boundary: these helpers are not automatically wired into every
+workflow. Automatic event emission, orchestration integration and persistent
+monitoring remain subject to MC-17 and host integration verification.

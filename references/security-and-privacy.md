@@ -333,6 +333,36 @@ ActionLens must:
 
 Data retention, training usage, storage and deletion depend on the host provider's policies, settings and available controls.
 
+### 10.1 Provider Processing Lifecycle (MC-11)
+
+The shared-context `security.provider_processing` record tracks the disclosure
+and provider-processing lifecycle independently of document security findings.
+
+Record:
+
+- Disclosure status and relevant timestamps.
+- Processing route, transfer-control boundary, and provider identity when known.
+- Sensitive-data assessment status and assessment timestamp.
+- Transfer status, start and completion timestamps, and evidence reference.
+- Limitations, warnings, and lifecycle event history.
+
+An ActionLens-controlled external-provider transfer must have a recorded
+disclosure acknowledgement and a sensitive-data assessment completed before
+transfer initiation.
+
+A host-controlled or shared-control route must not be represented as an
+ActionLens-enforced transfer gate. Record the host limitation explicitly.
+
+The lifecycle helper validates record consistency and appends events to a
+returned record. It does not perform document uploads, scan document content,
+establish legal consent, enforce host behavior, or control provider-side
+retention or deletion.
+
+MC-11 addresses the disclosure-versus-enforcement and assessment-timing gaps
+identified by SK-12, SK-13, SEC-01, SEC-02, and SEC-10. High-risk pause
+enforcement remains a separate security workstream.
+
+
 ## 11. Data Minimization and Retention
 
 ActionLens should process only the information required for the user's requested objective.
@@ -405,6 +435,31 @@ Requirements:
 
 One document's successful security assessment must not be used as proof that other documents are safe.
 
+### Package-Level Document Reference Validation (MC-14)
+
+The package-level helper `scripts/validate_multi_document_security.py`
+validates document references in the Shared Context security records.
+
+It checks:
+
+- Single-document findings against registered document IDs.
+- Cross-document findings against every referenced document ID.
+- Nested sensitive-data and prompt-injection findings against their parent assessment document.
+- Pre-access and post-access security check records.
+- Document identity in redaction results.
+- Document references in lifecycle history, active pauses and resume authorizations.
+- Document-specific monitoring event references; session-level events may use a null document ID.
+
+The combined entry point `scripts/validate_document_integrity.py` also runs
+evidence integrity checks and validates document references in access,
+extraction and validation collections.
+
+These are package-level semantic checks, not runtime security enforcement.
+They do not isolate processes, schedule independent document workflows,
+terminate active processing, enforce network restrictions or guarantee
+persistent monitoring. Automatic invocation remains a runtime integration
+requirement assigned to MC-17.
+
 ## 15. Implementation Requirements
 
 The implementation must eventually support:
@@ -428,31 +483,64 @@ Each control must be implemented and tested before being represented as operatio
 
 ## 16. Implementation Status
 
-### Currently Implemented
+### Currently Implemented — Package and Runtime Level
 
-The extraction engine currently provides:
+The extraction engine provides:
 
 - File existence and type validation.
-- File size checks.
-- File signature validation.
-- Office archive integrity checks.
-- Encrypted document detection.
+- File size and signature checks.
+- Office archive integrity and encrypted-document detection.
 - Required document structure validation.
-- Archive size and entry count limits.
+- Archive size and entry-count limits.
 
-### Architecture Defined; Implementation Pending
+The security package also provides implemented and tested helpers:
 
-- Sensitive-data detection.
-- Risk classification.
-- High-risk processing restrictions.
-- Redaction and sanitization.
-- Prompt injection detection and protection.
-- Comprehensive security monitoring.
-- Output privacy inspection.
-- Secure temporary data lifecycle management.
-- Verified cleanup reporting.
+- Selected-pattern sensitive-data detection, with documented coverage limits.
+- Risk assessment, pause-state, downgrade, authorization and resume lifecycle.
+- Extracted-text redaction and scanner-based rescan verification.
+- Heuristic prompt-injection detection; prevention is not implemented.
+- Bounded security monitoring events and sensitive-safe structured logging.
+- Provider-processing disclosure and transfer lifecycle record validation.
+- Output inspection, correction, reinspection and delivery-eligibility records.
+- Cleanup attempt, verification and aggregate-status lifecycle validation.
+- Multi-document security and evidence-reference integrity validation.
 
-Only implemented and tested controls may be described as active.
+The tested runtime pipeline additionally integrates the following behavior:
+
+- `prepare_runtime_request()` invokes selected-pattern sensitive-data scanning and heuristic prompt-injection scanning on extracted document content.
+- Security assessment and lifecycle information are recorded in Shared Context.
+- High/critical findings and scanner failures prevent downstream host classification and workflow operations in the tested orchestrator.
+- Output generation and inspection are subject to runtime eligibility checks. Delivery requires explicit authorization and the configured host adapter must provide delivery evidence.
+- Cleanup candidates must be explicitly registered as ActionLens-owned temporary resources. Original source documents are not eligible for registration. Cleanup verification requires host-reported verification evidence.
+
+These runtime behaviors are enforced at the orchestrator-to-adapter boundary and have been exercised with test adapters. They do not establish production host integration or control over external provider processes.
+
+### Remaining Runtime Integration and Enforcement Work
+
+- Automatic redaction or sanitization of extracted document content before host transfer.
+- Broader sensitive-data detection beyond the currently selected heuristic patterns.
+- Prompt-injection prevention and host-level unauthorized tool-execution enforcement.
+- Actual provider upload integration, disclosure enforcement at the transfer boundary, and runtime network-transfer controls.
+- Automatic content-based privacy scanning of generated output before delivery.
+- Workflow-wide security event invocation and persistent monitoring.
+- Actual temporary-file cleanup through a configured host adapter, with independently verifiable outcomes.
+- Secure deletion and host-level retention controls.
+- Independent multi-document workflow isolation and scheduling.
+- Production integration and compatibility verification for Gemini, Claude, or other host adapters.
+
+A configured HostAdapter is required for host-dependent operations. The default BaseHostAdapter reports these operations as unavailable; it does not perform provider uploads, delivery, or cleanup.
+
+### Security Verification Boundaries
+
+- A clean sensitive-data scan does not prove that all sensitive information is absent.
+- Redaction verification covers only currently supported scanner patterns and extracted text. Original files and embedded metadata are unchanged.
+- A recorded paused state does not prove that a running process or provider was stopped.
+- Cleanup verification records do not themselves delete files or guarantee secure erasure.
+- Output lifecycle validation does not itself perform content-based privacy scanning.
+- Provider lifecycle records do not establish legal consent or control provider-side retention.
+
+Only controls implemented and verified at the relevant execution layer may
+be represented as operational.
 
 ## 17. Related Documentation
 
@@ -471,3 +559,40 @@ ActionLens must prioritize user privacy and safe processing over task completion
 It must clearly distinguish implemented protections, architectural requirements and environmental limitations.
 
 It must never promise security, privacy, redaction or deletion capabilities that it cannot verify.
+
+## MC-12 — Implemented Detection, Redaction, and Risk Lifecycle
+
+Package-level implementation is available:
+
+- Sensitive-data scanning uses selected deterministic patterns. It can produce false positives and false negatives; a clean scan is not proof that data is absent.
+- Text redaction masks supported matches in an extracted text representation and records a rescan result. Original PDFs, images, Office files, and embedded metadata are not modified.
+- Prompt-injection scanning identifies selected heuristic patterns and labels document content as untrusted. Prompt-injection prevention and execution enforcement are not implemented by this scanner.
+- The security lifecycle helper records standard/elevated/high/critical risk transitions, affected-document or broader impact scope, pause history, downgrade evidence, user authorization, reassessment, and resume events.
+
+A high/critical lifecycle record sets its processing state to `paused`. This is a lifecycle record, not evidence that a running orchestrator, host, or external provider was technically stopped. Do not claim runtime blocking unless an execution gate is connected and verified.
+
+Redaction verification means only that no remaining findings from the currently supported scanner patterns were returned. It is not proof of complete or irreversible sanitization.
+
+<!-- MC-13: SECURITY MONITORING -->
+## MC-13 — Security Monitoring and Sensitive-Safe Logging
+
+Security monitoring events use a bounded structure containing an event ID,
+event type, severity, outcome, timestamp and optional opaque references.
+
+The event structure deliberately excludes free-text messages, passwords,
+tokens, personal identifiers and confidential document excerpts. Event
+creation rejects unsupported event types, severity values, outcomes and
+unsafe identifiers.
+
+`log_security_event()` emits the validated event as structured JSON to a
+logger supplied by the caller. It does not configure handlers or write files.
+This guarantee applies to this helper; it does not automatically sanitize
+unrelated application logs or third-party logging systems.
+
+Monitoring records and control evidence use copy-on-write append operations.
+They do not independently provide durable storage, retention enforcement or
+centralized monitoring.
+
+Runtime boundary: workflow-wide invocation and host logging configuration
+must be separately integrated and verified. No claim of continuous or
+automatic monitoring is made by the package-level helper alone.
