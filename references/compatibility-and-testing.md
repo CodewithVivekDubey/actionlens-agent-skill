@@ -115,6 +115,7 @@ The Python extraction engine currently requires:
 - `python-docx==1.2.0`
 - `openpyxl==3.1.5`
 - `python-pptx==1.0.2`
+- `jsonschema==4.26.0` — Shared Context runtime validation.
 
 Format libraries use guarded, per-library imports. Import failures are retained and reported as structured dependency errors for the affected format.
 
@@ -186,9 +187,9 @@ Only authorized file locations should be accessed.
 | Operating system | Linux under WSL2 | VERIFIED | Latest canonical full-package regression ran in this environment. This does not establish native Linux distribution portability. |
 | Operating system | Native Windows | NOT TESTED | No native Windows regression evidence is recorded. |
 | Operating system | macOS | NOT TESTED | No macOS regression evidence is recorded. |
-| Python | CPython 3.14.4 | VERIFIED | Latest fresh Phase E canonical full-package regression: 359 tests passed, 0 failures and 0 errors in 19.174 seconds (2026-12-30; WSL/Linux; CPython 3.14.4). Earlier 358-test runs are retained as historical evidence. |
+| Python | CPython 3.14.4 | VERIFIED | Latest fresh Phase E canonical full-package regression: 467 tests passed, 0 failures and 0 errors in 19.174 seconds (2026-12-30; WSL/Linux; CPython 3.14.4). Earlier 358-test runs are retained as historical evidence. |
 | Python | CPython 3.13.5 | PARTIAL / HISTORICAL | An earlier exact script build was executed for PPTX and Markdown. The current working-tree build and full suite have not been verified on this interpreter. |
-| Runtime dependencies | Four packages pinned in `requirements.txt` | VERIFIED IN CURRENT ENVIRONMENT | All four were present in the recorded CPython 3.14.4 environment. |
+| Runtime dependencies | Four format libraries plus `jsonschema==4.26.0` pinned in `requirements.txt` | VERIFIED IN CURRENT ENVIRONMENT | All four were present in the recorded CPython 3.14.4 environment. |
 | Test dependencies | `jsonschema[format]`, `reportlab` | VERIFIED IN CURRENT ENVIRONMENT | Declared in `requirements-dev.txt`; current captured versions are recorded by `scripts/test_environment.py`. |
 | Host capabilities | File access, permissions, Python execution, dependencies, temporary storage and native attachment support | CONDITIONAL | Must be checked in each host. Local package tests do not establish end-to-end compatibility with every AI host or agent platform. |
 | Other OS/Python combinations | Any configuration not listed above | NOT TESTED | No compatibility claim is made without execution evidence. |

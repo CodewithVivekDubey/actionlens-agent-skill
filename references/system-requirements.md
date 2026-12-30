@@ -132,6 +132,7 @@ The current `requirements.txt` contains:
 | python-docx | 1.2.0 | DOCX extraction |
 | openpyxl | 3.1.5 | XLSX extraction |
 | python-pptx | 1.0.2 | PPTX extraction |
+| jsonschema | 4.26.0 | Shared Context runtime validation |
 
 ### 4.2 Standard Library Modules
 

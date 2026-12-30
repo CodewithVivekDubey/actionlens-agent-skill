@@ -201,12 +201,15 @@ Requirements depend on the execution environment.
 
 ### Python Dependencies
 
-The current extraction engine uses:
+The extraction engine uses four format-specific packages:
 
 - `pypdf==7.4.2`
 - `python-docx==1.2.0`
 - `openpyxl==3.1.5`
 - `python-pptx==1.0.2`
+
+The executable Shared Context runtime additionally requires
+`jsonschema==4.26.0` for canonical schema validation.
 
 Format libraries use guarded imports. Missing or failed imports are recorded and returned as structured dependency errors when that format is processed.
 
@@ -384,7 +387,7 @@ Tests use test adapters; production Gemini and Claude integration is not verifie
 
 ### Further Implementation and Integration Pending
 
-- Native-first document access and intelligent fallback.
+- Production host-specific native-reading and fallback integrations.
 - Complete automation of all fifteen execution stages.
 - Autonomous evidence validation and complete recommendation processing.
 - Independent multi-document workflow isolation.
