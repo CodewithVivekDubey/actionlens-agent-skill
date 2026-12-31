@@ -529,6 +529,35 @@ class TestGeminiHostAdapter(unittest.TestCase):
         self.assertEqual(second.run_status, "blocked")
         self.assertEqual(len(client.models.calls), calls_after_first_run)
 
+    def test_authorization_store_failure_blocks_without_provider_request(self):
+        client = FakeClient(['{"summary":"must not be used"}'])
+        adapter = GeminiHostAdapter(client=client, model="offline-test-model")
+        context = authorized_context(adapter)
+
+        class FailingStore:
+            def is_authorized(self, **kwargs):
+                raise OSError("authorization store unavailable")
+
+            def issue_disclosure(self, **kwargs):
+                raise OSError("authorization store unavailable")
+
+            def consume_disclosure(self, **kwargs):
+                raise OSError("authorization store unavailable")
+
+            def revoke_session(self, **kwargs):
+                raise OSError("authorization store unavailable")
+
+        adapter.authorization_store = FailingStore()
+        result = adapter.execute_workflow(
+            workflow_name="general",
+            instruction_text="Analyze safely.",
+            context=context,
+            document_payloads=(),
+        )
+
+        self.assertEqual(result.status, "blocked")
+        self.assertEqual(client.models.calls, [])
+
     def test_disclosure_nonce_from_another_adapter_instance_is_rejected(self):
         from scripts.runtime_orchestrator import run_actionlens_runtime
 

@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import secrets
-from threading import RLock
 from uuid import uuid4
 from typing import Any
 from collections.abc import Mapping, Sequence
@@ -22,6 +21,10 @@ from scripts.provider_processing_lifecycle import (
     validate_gemini_provider_authorization,
 )
 from scripts.security_detection import scan_sensitive_data
+from scripts.provider_authorization_store import (
+    InMemoryProviderAuthorizationStore,
+    ProviderAuthorizationStore,
+)
 
 
 SYSTEM_RULES = """You are the model component of ActionLens.
@@ -71,13 +74,27 @@ class GeminiHostAdapter(BaseHostAdapter):
         client: Any | None = None,
         api_key: str | None = None,
         model: str | None = None,
+        authorization_store: ProviderAuthorizationStore | None = None,
+        authorization_scope: str | None = None,
     ) -> None:
         self.model = model or os.environ.get("GEMINI_MODEL")
         self.client = client
         self._owns_client = False
-        self._authorization_lock = RLock()
-        self._issued_disclosure_reference: str | None = None
-        self._active_provider_authorizations: dict[str, str] = {}
+        if authorization_store is None:
+            self.authorization_store = InMemoryProviderAuthorizationStore()
+            self.authorization_scope = authorization_scope or f"adapter:{uuid4().hex}"
+        else:
+            required_methods = (
+                "issue_disclosure", "consume_disclosure", "is_authorized", "revoke_session"
+            )
+            if not all(callable(getattr(authorization_store, name, None)) for name in required_methods):
+                raise TypeError("authorization_store does not implement the provider authorization store contract.")
+            if not isinstance(authorization_scope, str) or not authorization_scope.strip():
+                raise ValueError(
+                    "authorization_scope is required with a shared provider authorization store."
+                )
+            self.authorization_store = authorization_store
+            self.authorization_scope = authorization_scope
         self.reset_provider_call_tracking()
 
         if self.client is None:
@@ -97,12 +114,14 @@ class GeminiHostAdapter(BaseHostAdapter):
         return self.client is not None and bool(self.model)
 
     def get_provider_disclosure(self) -> dict[str, str]:
-        """Issue a fresh, adapter-instance-scoped, one-time disclosure notice."""
+        """Issue a fresh, one-time disclosure backed by the configured store."""
         nonce = secrets.token_urlsafe(32)
         disclosure = get_gemini_provider_disclosure(self.model, nonce=nonce)
-        with self._authorization_lock:
-            # Only the latest unconsumed notice is valid for this adapter.
-            self._issued_disclosure_reference = disclosure["reference"]
+        self.authorization_store.issue_disclosure(
+            reference=disclosure["reference"],
+            scope=self.authorization_scope,
+            model=str(self.model),
+        )
         return disclosure
 
     def begin_provider_runtime_authorization(
@@ -118,19 +137,20 @@ class GeminiHostAdapter(BaseHostAdapter):
             or not session_id.strip()
         ):
             return False
-        with self._authorization_lock:
-            if not self.model:
-                return False
-            expected_prefix = gemini_disclosure_reference(self.model) + ":"
-            if not disclosure_reference.startswith(expected_prefix):
-                return False
-            if disclosure_reference != self._issued_disclosure_reference:
-                return False
-            if session_id in self._active_provider_authorizations:
-                return False
-            self._issued_disclosure_reference = None
-            self._active_provider_authorizations[session_id] = disclosure_reference
-            return True
+        if not self.model:
+            return False
+        expected_prefix = gemini_disclosure_reference(self.model) + ":"
+        if not disclosure_reference.startswith(expected_prefix):
+            return False
+        try:
+            return self.authorization_store.consume_disclosure(
+                reference=disclosure_reference,
+                scope=self.authorization_scope,
+                model=str(self.model),
+                session_id=session_id,
+            )
+        except Exception:
+            return False
 
     def is_provider_runtime_authorized(
         self,
@@ -140,23 +160,33 @@ class GeminiHostAdapter(BaseHostAdapter):
         """Check that the current API call belongs to the active consumed nonce."""
         if not isinstance(session_id, str) or not session_id.strip():
             return False
-        with self._authorization_lock:
-            if not self.model:
-                return False
-            expected_prefix = gemini_disclosure_reference(self.model) + ":"
-            return (
-                isinstance(disclosure_reference, str)
-                and disclosure_reference.startswith(expected_prefix)
-                and self._active_provider_authorizations.get(session_id)
-                == disclosure_reference
+        if not self.model or not isinstance(disclosure_reference, str):
+            return False
+        expected_prefix = gemini_disclosure_reference(self.model) + ":"
+        if not disclosure_reference.startswith(expected_prefix):
+            return False
+        try:
+            return self.authorization_store.is_authorized(
+                reference=disclosure_reference,
+                scope=self.authorization_scope,
+                model=str(self.model),
+                session_id=session_id,
             )
+        except Exception:
+            return False
 
     def end_provider_runtime_authorization(self, session_id: str) -> None:
         """Revoke the active session binding while keeping its nonce consumed."""
         if not isinstance(session_id, str) or not session_id.strip():
             return
-        with self._authorization_lock:
-            self._active_provider_authorizations.pop(session_id, None)
+        try:
+            self.authorization_store.revoke_session(
+                scope=self.authorization_scope,
+                session_id=session_id,
+            )
+        except Exception:
+            # API calls still fail closed because is_authorized() checks the store.
+            return
 
     def reset_provider_call_tracking(self) -> None:
         """Reset per-run evidence counters before a new runtime invocation."""
