@@ -151,6 +151,14 @@ When using a chat-based AI assistant, document content may be processed by the A
 
 ActionLens does not control the provider's internal data handling, retention, or deletion policies. Users should review the privacy policies and controls of their chosen host.
 
+### Execution Target Boundaries
+
+The Agensi marketplace skill and the complete Python package are separate execution targets. Agensi runs each supplied script from its own temporary file and removes it afterwards; a script cannot import sibling files from the package. Keep Agensi-executed scripts self-contained. The standalone `scripts/extract_document.py` is the supported script-based extraction entry point. The multi-module runtime orchestrator, Gemini adapter, authorization store, and package validators require the complete repository package and its module layout; they must not be represented as independently executable Agensi scripts.
+
+The Gemini adapter is an optional self-hosted Python integration. It requires a configured Google GenAI SDK, an authenticated host UI that presents the disclosure and records an affirmative user action, network access, and an injected authorization store. The SQLite store requires a persistent database file shared by participating processes. None of these requirements is implied by basic terminal and file-read permissions. The current published Agensi v1.4 listing has not been updated with the Phase F adapter/store or their required permissions.
+
+Agensi execution rules are documented at <https://www.agensi.io/docs/how-agents-load-skills> and <https://www.agensi.io/docs/packaging>.
+
 Security controls have different implementation and verification levels. The following status distinguishes tested package behavior from runtime integration and external-host limitations.
 
 ### Security Implementation Status
@@ -169,16 +177,17 @@ Security controls have different implementation and verification levels. The fol
 - High/critical findings and scanner failures gate downstream host classification and workflow execution.
 - Explicit authorization and eligibility checks before output delivery.
 - Registered ActionLens-owned temporary-resource cleanup workflow with host-reported verification requirements.
+- Gemini-specific outbound API boundary in `GeminiHostAdapter`: selected-pattern scanning of serialized outbound payloads, mandatory model-bound and runtime-session-bound acknowledgement, one-time disclosure consumption, and authorization-store revocation. The SQLite backend provides durable single-use coordination only for processes sharing the same persistent database file.
 
 **Remaining or Host-Dependent:**
 - Complete sensitive-data detection and automatic extracted-content redaction.
 - Prompt-injection prevention and host-level tool-execution enforcement.
-- Provider upload and runtime network-transfer enforcement.
+- Provider-transfer enforcement outside the tested Gemini adapter boundary, including arbitrary host-managed uploads and other providers.
 - Automatic content-based output privacy scanning.
 - Persistent workflow-wide security monitoring.
 - Actual host cleanup integration and secure deletion.
 
-Test-adapter verification does not establish production Gemini, Claude or other provider integration. Only controls verified at the relevant execution layer should be represented as operational.
+Fake-client tests verify the Gemini adapter authorization boundary but do not establish a live Gemini API request, production host UI authentication, or provider-side processing behavior. Other providers and arbitrary host-controlled transfers remain outside this adapter's enforcement boundary.
 
 ## System Requirements
 
@@ -379,12 +388,13 @@ ActionLens is under active development.
 
 Latest canonical regression:
 - Command: `python -m unittest discover -s tests -v`
-- Result: 473 passed, 0 failures, 0 errors (71.855 seconds).
+- Result: 506 passed, 0 failures, 0 errors (116.188 seconds; user-reported run after Phase F durable authorization integration).
 - Environment: WSL/Linux, CPython 3.14.4.
-- Date: 2026-12-31.
-- Includes recommendation-integrity integration and two new native-reading capability-reporting regression tests.
+- Includes provider disclosure authorization, replay protection, durable SQLite single-use consumption, and separate-process/concurrent-consumer tests.
+- Focused provider/runtime regression: 72/72 passed (31.333 seconds).
+- `compileall`, `pip check`, and `git diff --check`: passed.
 
-Tests use test adapters; production Gemini and Claude integration is not verified.
+The Gemini adapter was exercised with fake clients. No live Gemini API request or authenticated production host UI flow was verified.
 
 ### Further Implementation and Integration Pending
 

@@ -354,13 +354,24 @@ A host-controlled or shared-control route must not be represented as an
 ActionLens-enforced transfer gate. Record the host limitation explicitly.
 
 The lifecycle helper validates record consistency and appends events to a
-returned record. It does not perform document uploads, scan document content,
-establish legal consent, enforce host behavior, or control provider-side
-retention or deletion.
+returned record; the helper by itself does not perform uploads or enforce
+host behavior. Phase F connects this lifecycle to the Gemini-specific runtime
+and API adapter: request fields and extracted documents are assessed before
+transfer, serialized outbound payloads receive a last-mile selected-pattern
+scan, and each Gemini API operation requires a current one-time authorization
+bound to the disclosure, configured model, and runtime session.
 
-MC-11 addresses the disclosure-versus-enforcement and assessment-timing gaps
-identified by SK-12, SK-13, SEC-01, SEC-02, and SEC-10. High-risk pause
-enforcement remains a separate security workstream.
+The authorization store supports an in-memory mode for tests/single-process
+development and a SQLite backend for processes sharing the same persistent
+database file. Multi-host deployments require a shared transactional backend.
+The host must actually present the disclosure and authenticate the user's
+affirmative action; the package cannot establish this from a lifecycle actor
+field. Live Gemini API behavior and host UI authentication remain unverified.
+
+MC-11 addresses lifecycle consistency; Phase F adds Gemini-specific runtime
+enforcement. Neither component controls provider-side retention or deletion,
+or transfers performed by other providers or host-managed services.
+High-risk pause enforcement remains a separate security workstream.
 
 
 ## 11. Data Minimization and Retention
@@ -512,20 +523,21 @@ The tested runtime pipeline additionally integrates the following behavior:
 - Output generation and inspection are subject to runtime eligibility checks. Delivery requires explicit authorization and the configured host adapter must provide delivery evidence.
 - Cleanup candidates must be explicitly registered as ActionLens-owned temporary resources. Original source documents are not eligible for registration. Cleanup verification requires host-reported verification evidence.
 
-These runtime behaviors are enforced at the orchestrator-to-adapter boundary and have been exercised with test adapters. They do not establish production host integration or control over external provider processes.
+These runtime behaviors are enforced at the orchestrator-to-adapter boundary and have been exercised with test adapters. Phase F additionally enforces Gemini-specific outbound authorization at the adapter's final API boundary and tests atomic nonce consumption through SQLite across store instances, concurrent consumers, and separate processes. These results establish package-level behavior only; they do not establish a live Gemini API request, authenticated host UI, or control over arbitrary external provider processes.
 
 ### Remaining Runtime Integration and Enforcement Work
 
 - Automatic redaction or sanitization of extracted document content before host transfer.
 - Broader sensitive-data detection beyond the currently selected heuristic patterns.
 - Prompt-injection prevention and host-level unauthorized tool-execution enforcement.
-- Actual provider upload integration, disclosure enforcement at the transfer boundary, and runtime network-transfer controls.
+- Live Gemini API verification and authenticated host UI consent integration.
+- Provider upload and runtime transfer enforcement outside the GeminiHostAdapter boundary, including other providers and host-managed transfers.
 - Automatic content-based privacy scanning of generated output before delivery.
 - Workflow-wide security event invocation and persistent monitoring.
 - Actual temporary-file cleanup through a configured host adapter, with independently verifiable outcomes.
 - Secure deletion and host-level retention controls.
 - Independent multi-document workflow isolation and scheduling.
-- Production integration and compatibility verification for Gemini, Claude, or other host adapters.
+- Production host integration for Gemini, Claude, or other adapters; the Gemini adapter currently has offline fake-client coverage but no live API verification.
 
 A configured HostAdapter is required for host-dependent operations. The default BaseHostAdapter reports these operations as unavailable; it does not perform provider uploads, delivery, or cleanup.
 

@@ -50,6 +50,40 @@ The actual capabilities must be checked at runtime.
 
 Platform names alone must never be treated as proof of available capabilities.
 
+### 2.3 Agensi Marketplace Script Runtime
+
+Agensi's documented execution model writes each supplied script unchanged to
+a temporary file, runs it, and removes it. Each script runs independently and
+cannot read sibling files from the package. Agensi recommends keeping script
+logic under 20 KB where practical. See:
+
+- https://www.agensi.io/docs/how-agents-load-skills
+- https://www.agensi.io/docs/packaging
+
+Compatibility implications for this package:
+
+- `scripts/extract_document.py` is a standalone CLI with no imports from sibling
+  `scripts.*` modules. It can be used for extraction when the host provides
+  Python, authorized file access, and the required format dependencies. Its
+  current source is about 50 KB, above Agensi's 20-KB guideline (a guideline,
+  not a stated hard file-size rejection).
+- `scripts/validate_document_integrity.py` imports three sibling package
+  modules. `scripts/runtime_orchestrator.py` and `scripts/gemini_host_adapter.py`
+  also import sibling modules. They are package modules, not independently
+  executable Agensi temporary scripts as shipped.
+- The current live Agensi v1.4 listing does not include
+  `scripts/gemini_host_adapter.py` or `scripts/provider_authorization_store.py`
+  in its delivered file index, and its declared permissions do not include
+  network, environment-variable, or file-write access. Therefore the Phase F
+  Gemini adapter and durable SQLite store are not an operational feature of
+  the currently published v1.4 skill.
+
+The Agensi skill should use native document reading or the standalone
+extractor; full orchestration and Gemini authorization belong to a host that
+can load the complete Python package, configure credentials/network access,
+provide an authenticated disclosure UI, and inject persistent storage. No
+end-to-end Agensi runtime test is claimed by the local package regression.
+
 ## 3. Hybrid Capability Detection
 
 ActionLens evaluates four core capabilities:
@@ -121,7 +155,7 @@ Format libraries use guarded, per-library imports. Import failures are retained 
 
 ### Recorded Python Environment Evidence
 
-Latest canonical full-package regression: 473 tests passed, 0 failures and 0 errors in 71.855 seconds (2026-12-31; WSL/Linux; CPython 3.14.4). Includes native-reading capability-reporting corrections and regression coverage.
+Latest canonical full-package regression: 506 tests passed, 0 failures and 0 errors in 116.188 seconds (WSL/Linux; CPython 3.14.4; user-reported run after Phase F durable authorization integration). Includes native-reading capability-reporting corrections and regression coverage.
 
 Historical evidence also records successful execution of an earlier exact
 extraction-script build on CPython 3.13.5 for PPTX and Markdown. The tested
@@ -186,11 +220,12 @@ Only authorized file locations should be accessed.
 | Operating system | Linux under WSL2 | VERIFIED | Latest canonical full-package regression ran in this environment. This does not establish native Linux distribution portability. |
 | Operating system | Native Windows | NOT TESTED | No native Windows regression evidence is recorded. |
 | Operating system | macOS | NOT TESTED | No macOS regression evidence is recorded. |
-| Python | CPython 3.14.4 | VERIFIED | Latest canonical full-package regression: 473 tests passed, 0 failures and 0 errors in 71.855 seconds (2026-12-31; WSL/Linux; CPython 3.14.4). Includes native-reading capability-reporting corrections and regression coverage. |
+| Python | CPython 3.14.4 | VERIFIED | Latest canonical full-package regression: 506 tests passed, 0 failures and 0 errors in 116.188 seconds (WSL/Linux; CPython 3.14.4; user-reported run after Phase F durable authorization integration). Includes native-reading capability-reporting corrections and regression coverage. |
 | Python | CPython 3.13.5 | PARTIAL / HISTORICAL | An earlier exact script build was executed for PPTX and Markdown. The current working-tree build and full suite have not been verified on this interpreter. |
 | Runtime dependencies | Four format libraries plus `jsonschema==4.26.0` pinned in `requirements.txt` | VERIFIED IN CURRENT ENVIRONMENT | All four were present in the recorded CPython 3.14.4 environment. |
 | Test dependencies | `jsonschema[format]`, `reportlab` | VERIFIED IN CURRENT ENVIRONMENT | Declared in `requirements-dev.txt`; current captured versions are recorded by `scripts/test_environment.py`. |
 | Host capabilities | File access, permissions, Python execution, dependencies, temporary storage and native attachment support | CONDITIONAL | Must be checked in each host. Local package tests do not establish end-to-end compatibility with every AI host or agent platform. |
+| Agensi marketplace runtime | Live ActionLens v1.4 skill; isolated temporary-script execution | PARTIAL / NOT VERIFIED | Instruction/native-reading use and the standalone extractor are the intended path. Multi-module orchestration, Gemini adapter and durable store are not operational in the published v1.4 package/permission set. |
 | Other OS/Python combinations | Any configuration not listed above | NOT TESTED | No compatibility claim is made without execution evidence. |
 
 The matrix describes recorded evidence, not a guarantee of compatibility.
@@ -545,7 +580,7 @@ Successful testing in one host does not establish compatibility with every other
 - Registered-resource cleanup lifecycle with host-reported verification requirements.
 - Unified partial runtime pipeline exercised through test host adapters.
 - Runtime-specific regression: 91 tests passed, 0 failures and 0 errors.
-- Latest canonical full-package regression: 473 tests passed, 0 failures and 0 errors in 71.855 seconds (2026-12-31; WSL/Linux; CPython 3.14.4). Includes native-reading capability-reporting corrections and regression coverage.
+- Latest canonical full-package regression: 506 tests passed, 0 failures and 0 errors in 116.188 seconds (WSL/Linux; CPython 3.14.4; user-reported run after Phase F durable authorization integration). Includes native-reading capability-reporting corrections and regression coverage.
 - Canonical full regression command: `python -m unittest discover -s tests -v`.
 - Runtime-specific regression command covers the nine runtime test modules.
 - Verification environment: WSL/Linux, CPython 3.14.4, `.venv-phase-e-validation`.
@@ -782,3 +817,46 @@ Verification evidence:
 Four integration tests were added in `tests/test_document_integrity.py`. The existing multi-document test fixture was updated to include the required recommendations section.
 
 These results establish package-level validation integration, not production host integration or external action execution.
+
+
+## Phase F — Gemini Provider Authorization and Durable Store Verification
+
+The repository package includes a Gemini-specific `GeminiHostAdapter` and a
+`ProviderAuthorizationStore` protocol with in-memory and SQLite implementations.
+
+Verified package behavior:
+
+- A Gemini API operation without a valid provider acknowledgement is blocked
+  before the SDK request.
+- The disclosure reference is bound to the configured model and runtime
+  session, consumed once, and rejected on replay or expiry.
+- The runtime scans the original request fields and extracted document text;
+  the adapter performs a last-mile selected-pattern scan of the serialized
+  outbound payload.
+- The SQLite backend stores only the disclosure-reference digest and uses
+  atomic state transitions. Tests cover shared store instances, concurrency,
+  and separate processes sharing one database file.
+- Store errors fail closed. Runtime finalization revokes the session
+  authorization.
+
+Verification evidence reported for the current working tree:
+
+- Focused provider/runtime regression: 72/72 passed in 31.333 seconds.
+- Canonical full-package regression: 506/506 passed in 116.188 seconds.
+- `python -m compileall -q scripts tests`: passed.
+- `python -m pip check`: no broken requirements.
+- `git diff --check`: passed.
+- Git commits `7727823` and `959b7b5` pushed to `main`.
+
+Verification boundary:
+
+- Fake-client tests do not establish a live Gemini API request.
+- The host must display the disclosure, authenticate the user and record the
+  affirmative action; the package cannot prove a UI click from an event actor.
+- SQLite coordinates only workers sharing the same persistent database file.
+  Separate hosts need a shared transactional backend.
+- This adapter does not enforce transfers made by other providers or host-owned
+  network clients.
+- The current Agensi v1.4 listing has not been updated with the Phase F adapter
+  or store. Agensi's isolated-script model means the multi-module runtime must
+  not be described as directly executable there.

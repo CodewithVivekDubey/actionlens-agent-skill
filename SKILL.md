@@ -1172,3 +1172,22 @@ stored in `references/MC-13-TEST-ENVIRONMENT.json`.
 Runtime boundary: these helpers are not automatically wired into every
 workflow. Automatic event emission, orchestration integration and persistent
 monitoring remain subject to MC-17 and host integration verification.
+
+
+## Phase F — Gemini Provider Authorization (Package Runtime)
+
+The repository package includes a Gemini-specific host adapter and provider authorization store. In the tested package runtime, Gemini outbound API operations require a current model-bound disclosure acknowledgement, a runtime-session-bound one-time authorization, and pre-transfer selected-pattern sensitive-data assessment. The adapter rechecks authorization at its API boundary. An in-memory store is for tests or a single long-lived process; a configured SQLite store coordinates participating processes only when they share the same persistent database file. Multi-host deployment requires a shared transactional store implementation.
+
+The host application must actually display the disclosure, authenticate the user/session, and record the affirmative action. A lifecycle record or `actor="user"` field alone does not prove a real UI action or legally valid consent. No live Gemini API request has been verified by the package regression tests.
+
+## 20. Runtime Target and Script Execution Boundaries
+
+The full ActionLens repository runtime and an Agensi marketplace skill invocation are not the same execution environment.
+
+- `scripts/extract_document.py` is a standalone CLI and is the package's script-based extraction entry point. It requires local file access, Python, and the relevant declared format dependencies.
+- Agensi executes each supplied script unchanged from a separate temporary file and removes it after execution. A script cannot import sibling files from the skill package. Keep any Agensi-executed script self-contained and observe Agensi's under-20-KB script-size guideline where practical.
+- Do not execute `scripts/runtime_orchestrator.py`, `scripts/gemini_host_adapter.py`, `scripts/provider_authorization_store.py`, or package validators as isolated scripts. They import sibling `scripts.*` modules and require the complete repository package with its import layout.
+- Do not claim that a package helper was run merely because its source file is included in the skill. Record actual execution evidence.
+- Direct Gemini API integration additionally requires explicit network permission, secure access to provider credentials, a configured SDK dependency, a host disclosure/acknowledgement UI, and persistent authorization storage. Do not infer these capabilities from terminal or file-read access.
+
+For Agensi use, prioritize native document reading and use only the standalone extractor when the host actually provides Python, file access, and required dependencies. Treat package-level orchestration and Gemini integration as self-hosted/host-integration components unless a compatible execution environment is explicitly configured and verified.

@@ -15,7 +15,7 @@ The architecture supports two different execution environments:
 
 The architecture is designed to adapt to the capabilities exposed by the current host rather than assuming that every environment provides identical functionality.
 
-**Implementation status:** The document extraction engine, Shared Context runtime, host-capability detection, and a partial executable runtime pipeline are implemented and tested. The runtime implements native-first document access through the host adapter, uses controlled Python extraction when native reading is unavailable, and blocks fallback when the host explicitly denies native access. Complete fifteen-stage automation, production provider-specific host adapters, and live compatibility verification across target platforms remain incomplete or unverified.
+**Implementation status:** The document extraction engine, Shared Context runtime, host-capability detection, and a partial executable runtime pipeline are implemented and tested. A Gemini-specific host adapter now enforces disclosure/session/model-bound authorization and last-mile payload scanning through an injected authorization store; its offline behavior is covered by fake-client tests. The SQLite store supports durable atomic consumption only for processes sharing one persistent database file. Live Gemini API execution, authenticated host UI integration, multi-host storage, complete fifteen-stage automation, and compatibility verification across external platforms remain unverified.
 
 ---
 
@@ -725,14 +725,19 @@ The `security.provider_processing` record captures disclosure status,
 processing route, transfer-control boundary, assessment timing, transfer
 status, evidence references, warnings, and lifecycle history.
 
-For ActionLens-controlled external-provider transfers, the package-level
-lifecycle validator checks for recorded disclosure acknowledgement and
-pre-transfer assessment. Host-managed processing must retain an explicit
-control limitation.
+The Gemini-specific runtime now connects this lifecycle to the actual
+`GeminiHostAdapter` API boundary. Before outbound model requests, the runtime
+assesses request fields and extracted documents; the adapter also scans the
+serialized outbound payload and fails closed without a valid, one-time,
+model-bound and runtime-session-bound authorization. The authorization store
+supports in-memory use for tests/single-process development and a durable
+SQLite backend for processes sharing one persistent database file.
 
-This is lifecycle validation, not a provider integration. It does not upload
-documents, automatically detect sensitive content, enforce host transfer
-behavior, or control provider retention and deletion.
+This does not authenticate the host UI, prove that the disclosure was actually
+shown or accepted, provide legal consent, control provider-side retention, or
+enforce transfers made by other adapters or host-managed services. Live
+Gemini API execution remains unverified. Host-managed processing must retain
+an explicit control limitation.
 
 
 ---
@@ -1047,21 +1052,21 @@ The architecture includes both implemented components and planned components.
 | JSON Extraction CLI | Implemented and tested. |
 | Basic File Validation | Implemented in the extraction engine. |
 | Extraction Error Handling | Implemented and tested. |
-| Ten Workflow Definitions | Ten instruction files are present. Runtime loads selected instructions and delegates execution to a configured host adapter; no provider-specific adapter is included. |
+| Ten Workflow Definitions | Ten instruction files are present. Runtime loads selected instructions and delegates execution to a configured host adapter; a Gemini-specific adapter is included, while other provider adapters are not. |
 | Hybrid Capability Detection | Implemented in scripts/runtime_capabilities.py and tested; reports local capabilities, not external-host compatibility. |
 | Native-First Access Orchestration | Not implemented; current runtime document ingestion uses explicit local paths and Python extraction. |
 | Shared Context Runtime | Implemented in scripts/runtime_context.py; creates, updates and validates the 18-section Shared Context. |
 | Complete Fifteen-Stage Orchestration | Partial executable runtime pipeline implemented; the full 15-stage contract is not yet automated. |
 | Evidence Validation Engine | Integrity validators and lifecycle checks implemented; autonomous claim-to-source evidence validation is not integrated. |
 | Sensitive Data Detection | Selected-pattern scanning implemented and invoked during runtime document preparation; coverage remains incomplete. |
-| Provider Processing Lifecycle Records | Package-level lifecycle helpers implemented; not connected to actual provider transfer operations. |
-| Provider Upload Integration and Runtime Transfer Enforcement | Provider-processing lifecycle helper implemented; actual upload integration and runtime transfer enforcement remain pending. |
+| Provider Processing Lifecycle Records | Connected to Gemini runtime authorization and outbound API operations; other host/provider transfers are not automatically controlled. |
+| Provider Upload Integration and Runtime Transfer Enforcement | Gemini model API calls have a tested fail-closed authorization boundary; live API execution and generic/other-provider transfer enforcement remain pending. |
 | Prompt Injection Protection | Heuristic scanning is invoked during runtime preparation; prevention and host tool-execution enforcement remain unimplemented. |
 | Redaction and Restriction | Extracted-text redaction helper implemented; automatic runtime redaction, original-file redaction and full restriction enforcement are not established. |
 | Output Inspection and Delivery Lifecycle | Runtime adapter lifecycle for generation, inspection and authorized delivery implemented; internal output privacy scanning and real host delivery remain adapter-dependent. |
 | Multi-Document Orchestration | Multiple-document preparation and integrity validation supported; independent workflow isolation and scheduling remain unimplemented. |
 | Cleanup Lifecycle Management | Runtime registry, cleanup invocation and verification contracts implemented; actual cleanup requires a configured host adapter. Secure deletion is not claimed. |
-| Host Compatibility Testing | Local CPython 3.14.4 regression verified; real Gemini/Claude and other host adapters not verified. |
+| Host Compatibility Testing | Local CPython 3.14.4 regression verified (506 tests); live Gemini API, Agensi isolated-script package orchestration, Claude and other external hosts not verified. |
 
 This table describes the implementation status at the time of writing and must be updated as development progresses.
 
