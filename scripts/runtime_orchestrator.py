@@ -29,6 +29,12 @@ from scripts.runtime_context import (
     utc_timestamp,
 )
 from scripts.security_detection import scan_sensitive_data
+from scripts.provider_processing_lifecycle import (
+    GEMINI_PROVIDER_NAME,
+    new_provider_processing_record,
+    record_provider_processing_event,
+    validate_gemini_disclosure_acknowledgement,
+)
 from scripts.security_lifecycle import record_risk_assessment
 from scripts.validate_document_integrity import validate_document_integrity
 
@@ -644,6 +650,271 @@ def _process_document(
     }
 
 
+def _provider_event(
+    event_type: str,
+    *,
+    actor: str = "actionlens",
+    **fields: Any,
+) -> dict[str, Any]:
+    return {
+        "event_id": f"provider-event-{uuid4().hex}",
+        "event_type": event_type,
+        "occurred_at": utc_timestamp(),
+        "actor": actor,
+        **fields,
+    }
+
+
+def _is_gemini_adapter(adapter: Any) -> bool:
+    return getattr(adapter, "adapter_name", None) == "gemini-genai"
+
+
+def _block_gemini_provider_processing(
+    preparation: RuntimePreparation,
+    reason: str,
+    *,
+    record: dict[str, Any] | None = None,
+) -> RuntimePreparation:
+    context = deepcopy(preparation.context)
+    provider_record = record or new_provider_processing_record()
+    if provider_record["transfer_status"] == "not_started":
+        provider_record = record_provider_processing_event(
+            provider_record,
+            _provider_event("transfer_blocked", details=reason),
+        )
+    context["security"]["provider_processing"] = provider_record
+    context["security"]["processing_restrictions"].append({
+        "stage": "provider_processing_authorization",
+        "reason": reason,
+        "impact_scope": "session",
+        "processing_restriction": "block_session",
+    })
+    context["security"]["privacy_warnings"].append(reason)
+    context["session"]["status"] = "blocked"
+    return RuntimePreparation(
+        context=context,
+        document_payloads=preparation.document_payloads,
+        ready_for_host_execution=False,
+        integrity_errors=preparation.integrity_errors,
+    )
+
+
+def _authorize_gemini_provider_processing(
+    preparation: RuntimePreparation,
+    adapter: Any,
+    supplied_record: Mapping[str, Any] | None,
+) -> RuntimePreparation:
+    """Create a fresh, runtime-assessed transfer record or block Gemini use."""
+    if not _is_gemini_adapter(adapter):
+        return preparation
+
+    if not getattr(adapter, "configured", False):
+        return _block_gemini_provider_processing(
+            preparation,
+            "Gemini processing is unavailable; no provider transfer was started.",
+        )
+
+    if not isinstance(supplied_record, Mapping):
+        return _block_gemini_provider_processing(
+            preparation,
+            "Gemini processing requires a host-presented disclosure and explicit user acknowledgement.",
+        )
+
+    source_record = deepcopy(dict(supplied_record))
+    try:
+        expected_reference = source_record.get("disclosure_reference")
+        validate_gemini_disclosure_acknowledgement(
+            source_record,
+            expected_disclosure_reference=expected_reference,
+        )
+    except (TypeError, ValueError, KeyError):
+        # Preserve a genuine decline as an auditable decision; reject all other
+        # untrusted or stale records without treating them as consent.
+        if (
+            isinstance(source_record.get("history"), list)
+            and source_record.get("disclosure_status") == "declined"
+        ):
+            try:
+                from scripts.provider_processing_lifecycle import validate_provider_processing_record
+                validate_provider_processing_record(source_record)
+                if source_record.get("transfer_status") == "blocked":
+                    return _block_gemini_provider_processing(
+                        preparation,
+                        "Gemini processing was blocked because the user declined the provider disclosure.",
+                        record=source_record,
+                    )
+            except (TypeError, ValueError, KeyError):
+                pass
+        return _block_gemini_provider_processing(
+            preparation,
+            "Gemini processing was blocked because provider acknowledgement was missing, invalid, or outdated.",
+        )
+
+    # Rebuild the record from only the two disclosure events. Assessment and
+    # transfer state are always created by this runtime, never trusted from host input.
+    provider_record = new_provider_processing_record()
+    for source_event in source_record["history"]:
+        event = {
+            key: source_event[key]
+            for key in (
+                "event_id", "event_type", "occurred_at", "actor",
+                "evidence_reference",
+            )
+            if key in source_event
+        }
+        provider_record = record_provider_processing_event(provider_record, event)
+
+    disclosure_reference = provider_record["disclosure_reference"]
+    session_id = preparation.context["session"]["session_id"]
+    consume_disclosure = getattr(
+        adapter, "begin_provider_runtime_authorization", None
+    )
+    if not callable(consume_disclosure) or not consume_disclosure(
+        disclosure_reference, session_id
+    ):
+        return _block_gemini_provider_processing(
+            preparation,
+            "Gemini processing was blocked because this disclosure nonce is invalid, expired, or already consumed.",
+            record=provider_record,
+        )
+
+    # Consume consent for this invocation even when local security gates block it;
+    # acknowledgements are single-use, not reusable for a later request.
+    if not preparation.ready_for_host_execution:
+        return _block_gemini_provider_processing(
+            preparation,
+            "Gemini processing is blocked because local security assessment did not authorize host execution.",
+            record=provider_record,
+        )
+
+    protections = preparation.context["security"]["protections_applied"]
+    outbound_scan = next((
+        item for item in protections
+        if item.get("control_id") == "provider_outbound_sensitive_data_scan"
+    ), None)
+    if not isinstance(outbound_scan, Mapping) or outbound_scan.get("status") != "completed":
+        return _block_gemini_provider_processing(
+            preparation,
+            "Gemini processing was blocked because the outbound sensitive-data assessment is unavailable.",
+            record=provider_record,
+        )
+
+    if outbound_scan.get("blocking_findings_count", 0):
+        return _block_gemini_provider_processing(
+            preparation,
+            "Gemini processing was blocked because the outbound scan detected a high-risk or critical sensitive-data pattern.",
+            record=provider_record,
+        )
+
+    document_assessments = preparation.context["security"]["sensitive_data_assessments"]
+    document_scanned_characters = sum(
+        item.get("scanned_characters", 0)
+        for item in document_assessments
+        if isinstance(item, Mapping)
+    )
+    document_findings_count = sum(
+        len(item.get("findings", []))
+        for item in document_assessments
+        if isinstance(item, Mapping) and isinstance(item.get("findings", []), list)
+    )
+    scanned_characters = (
+        outbound_scan.get("scanned_characters", 0)
+        + document_scanned_characters
+    )
+    finding_count = outbound_scan.get("findings_count", 0) + document_findings_count
+    provider_record = record_provider_processing_event(
+        provider_record,
+        _provider_event(
+            "sensitive_data_assessment_completed",
+            assessment_timing="before_transfer",
+            details=(
+                "Pattern-based outbound scan completed for request fields and extracted "
+                f"document text; scanned_characters={scanned_characters}; "
+                f"potential_findings={finding_count}. Matched values were not retained."
+            ),
+            evidence_reference=outbound_scan.get("evidence_reference"),
+        ),
+    )
+    try:
+        provider_record = record_provider_processing_event(
+            provider_record,
+            _provider_event(
+                "transfer_initiated",
+                processing_route="external_provider",
+                transfer_control="actionlens_controlled",
+                provider_name=GEMINI_PROVIDER_NAME,
+            ),
+        )
+    except Exception:
+        adapter.end_provider_runtime_authorization(session_id)
+        raise
+
+    context = deepcopy(preparation.context)
+    context["security"]["provider_processing"] = provider_record
+    assert_valid_shared_context(context)
+    return RuntimePreparation(
+        context=context,
+        document_payloads=preparation.document_payloads,
+        ready_for_host_execution=True,
+        integrity_errors=preparation.integrity_errors,
+    )
+
+
+def _finalize_gemini_provider_processing(
+    context: dict[str, Any],
+    adapter: Any,
+) -> dict[str, Any]:
+    """Record completed or unverified provider transfer using adapter evidence."""
+    if not _is_gemini_adapter(adapter):
+        return context
+
+    provider_record = context["security"]["provider_processing"]
+    session_id = context.get("session", {}).get("session_id")
+    try:
+        if provider_record.get("transfer_status") != "initiated":
+            return context
+
+        tracking = adapter.provider_call_tracking()
+        response_references = tracking.get("response_references", [])
+        uncertain_count = tracking.get("uncertain_attempt_count", 0)
+        attempt_count = tracking.get("attempt_count", 0)
+        if attempt_count == 0:
+            event = _provider_event(
+                "transfer_failed",
+                details=(
+                    "No Gemini API operation was attempted after transfer authorization "
+                    "was prepared; no provider request was sent."
+                ),
+            )
+        elif response_references and uncertain_count == 0:
+            digest = sha256("\n".join(response_references).encode("utf-8")).hexdigest()
+            event = _provider_event(
+                "transfer_completed",
+                evidence_reference=f"gemini-response-batch:{digest}",
+                details=f"Provider returned {len(response_references)} response(s).",
+            )
+        else:
+            event = _provider_event(
+                "transfer_unverified",
+                details=(
+                    "Provider transfer outcome is unverified; "
+                    f"attempts={attempt_count}, "
+                    f"responses={len(response_references)}, "
+                    f"uncertain_attempts={uncertain_count}."
+                ),
+            )
+
+        context["security"]["provider_processing"] = record_provider_processing_event(
+            provider_record, event
+        )
+        return context
+    finally:
+        end_authorization = getattr(
+            adapter, "end_provider_runtime_authorization", None
+        )
+        if callable(end_authorization) and isinstance(session_id, str):
+            end_authorization(session_id)
+
 def prepare_runtime_request(
     original_request: str,
     document_paths: Sequence[str | Path] = (),
@@ -678,6 +949,62 @@ def prepare_runtime_request(
         constraints=constraints,
         language=language,
     )
+
+    request_scan_text = "\n".join(
+        [
+            f"original_request: {original_request}",
+            *(f"additional_instruction: {item}" for item in additional_instructions),
+            *(f"constraint: {item}" for item in constraints),
+            f"preferred_output: {preferred_output or ''}",
+            f"preferred_language: {preferred_language or ''}",
+            f"language: {language or ''}",
+        ]
+    )
+    request_scan_failed = False
+    try:
+        request_scan = scan_sensitive_data(
+            request_scan_text,
+            f"request-{context['session']['session_id']}",
+        )
+        request_findings = request_scan["findings"]
+        blocking_request_findings = [
+            item for item in request_findings
+            if item.get("risk_level") in {"high", "critical"}
+        ]
+        context["security"]["protections_applied"].append({
+            "control_id": "provider_outbound_sensitive_data_scan",
+            "status": "completed",
+            "scope": "request_fields",
+            "scanned_characters": request_scan["scanned_characters"],
+            "findings_count": len(request_findings),
+            "finding_categories": sorted({
+                item["category"] for item in request_findings
+            }),
+            "blocking_findings_count": len(blocking_request_findings),
+            "limitations": list(request_scan["limitations"]),
+            "evidence_reference": f"outbound-pattern-scan:{uuid4().hex}",
+        })
+        if request_findings:
+            context["security"]["user_review_required"] = True
+            context["security"]["privacy_warnings"].append(
+                "Outbound request fields contain potential sensitive-data patterns; "
+                "pattern-based scanning is incomplete and matched values are not retained."
+            )
+    except Exception:
+        request_scan_failed = True
+        request_findings = []
+        blocking_request_findings = []
+        context["security"]["protections_applied"].append({
+            "control_id": "provider_outbound_sensitive_data_scan",
+            "status": "failed",
+            "scope": "request_fields",
+            "scanned_characters": 0,
+            "findings_count": 0,
+            "finding_categories": [],
+            "blocking_findings_count": 0,
+            "limitations": ["Outbound sensitive-data assessment did not complete."],
+            "evidence_reference": None,
+        })
 
     native_result = invoke_host_operation(
         adapter,
@@ -776,7 +1103,7 @@ def prepare_runtime_request(
     sensitive_assessments = []
     injection_assessments = []
     all_findings = []
-    scan_failed = False
+    scan_failed = request_scan_failed
 
     for payload in payloads:
         document_id = payload["document_id"]
@@ -929,7 +1256,7 @@ def prepare_runtime_request(
     else:
         security_status = (
             "needs_review"
-            if all_findings
+            if all_findings or request_findings
             else (
                 "passed_with_warnings"
                 if context["errors"]["warnings"]
@@ -947,7 +1274,7 @@ def prepare_runtime_request(
     context["security"]["assessment_status"] = security_status
     context["security"]["risk_level"] = risk_level
     context["security"]["user_review_required"] = bool(
-        all_findings or scan_failed
+        all_findings or request_findings or scan_failed
     )
 
     context["security"]["pre_access_checks"]["overall_status"] = (
@@ -967,7 +1294,7 @@ def prepare_runtime_request(
             if risk_level in {"high", "critical"}
             else (
                 "passed_with_warnings"
-                if all_findings or not payloads
+                if all_findings or request_findings or not payloads
                 else "passed"
             )
         )
@@ -1008,6 +1335,25 @@ def prepare_runtime_request(
             message="One or more documents were only partially extracted.",
             impact="Analysis may be incomplete and must disclose limitations.",
         )
+
+    if request_scan_failed or blocking_request_findings:
+        reason = (
+            "Host execution blocked because outbound request assessment failed."
+            if request_scan_failed
+            else "Host execution blocked because the outbound request contains a high-risk or critical sensitive-data pattern."
+        )
+        ready = False
+        context["session"]["status"] = "blocked"
+        context["security"]["assessment_status"] = (
+            "failed" if request_scan_failed else "blocked"
+        )
+        context["security"]["user_review_required"] = True
+        context["security"]["processing_restrictions"].append({
+            "stage": "provider_outbound_sensitive_data_scan",
+            "reason": reason,
+            "impact_scope": "session",
+            "processing_restriction": "block_session",
+        })
 
     assert_valid_shared_context(context)
 
@@ -2753,6 +3099,7 @@ def run_actionlens_runtime(
     *,
     host_adapter: Any | None = None,
     delivery_authorized: bool = False,
+    provider_processing_record: Mapping[str, Any] | None = None,
     cleanup_registry: RuntimeCleanupRegistry | None = None,
     additional_instructions: Sequence[str] = (),
     preferred_output: str | None = None,
@@ -2774,6 +3121,10 @@ def run_actionlens_runtime(
         -> registered-resource cleanup
         -> final integrity validation
 
+    Gemini requires ``provider_processing_record`` built from the current
+    host-presented disclosure and explicit user acknowledgement. The runtime
+    performs its own pre-transfer assessment and creates the transfer record.
+
     No delivery occurs without explicit authorization.
     Only resources explicitly registered in RuntimeCleanupRegistry
     are eligible for cleanup.
@@ -2794,6 +3145,10 @@ def run_actionlens_runtime(
 
     if not isinstance(delivery_authorized, bool):
         raise TypeError("delivery_authorized must be a boolean.")
+    if provider_processing_record is not None and not isinstance(
+        provider_processing_record, Mapping
+    ):
+        raise TypeError("provider_processing_record must be a mapping or None.")
 
     if cleanup_registry is not None and not isinstance(
         cleanup_registry, RuntimeCleanupRegistry
@@ -2814,8 +3169,16 @@ def run_actionlens_runtime(
         host_adapter=adapter,
     )
 
+    # Stage 1b: Gemini requires a host-presented disclosure, user acknowledgement,
+    # completed local outbound scan, and an ActionLens-controlled transfer record.
+    preparation = _authorize_gemini_provider_processing(
+        preparation, adapter, provider_processing_record
+    )
+    if _is_gemini_adapter(adapter) and preparation.ready_for_host_execution:
+        adapter.reset_provider_call_tracking()
+
     # Stage 2: Intent classification and selected workflow execution.
-    # Security gates inside this stage prevent unsafe host execution.
+    # Security and provider-authorization gates prevent unsafe host execution.
     workflow = execute_runtime_workflows(
         preparation,
         adapter,
@@ -2828,6 +3191,21 @@ def run_actionlens_runtime(
         adapter,
         max_inspection_attempts=max_inspection_attempts,
     )
+
+    if _is_gemini_adapter(adapter):
+        output_context = _finalize_gemini_provider_processing(
+            deepcopy(output.context), adapter
+        )
+        assert_valid_shared_context(output_context)
+        output = RuntimeOutputResult(
+            context=output_context,
+            output_payload=output.output_payload,
+            ready_for_delivery=output.ready_for_delivery,
+            generation_status=output.generation_status,
+            inspection_status=output.inspection_status,
+            delivery_blockers=output.delivery_blockers,
+            integrity_errors=output.integrity_errors,
+        )
 
     # Stage 4: Deliver only when explicitly authorized.
     delivery = deliver_runtime_output(

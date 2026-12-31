@@ -4,6 +4,10 @@ from pathlib import Path
 from jsonschema import Draft202012Validator, FormatChecker
 
 from tests.test_shared_context_schema import make_minimal_valid_context
+from scripts.provider_processing_lifecycle import (
+    new_provider_processing_record,
+    record_provider_processing_event,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,6 +92,36 @@ class TestProviderProcessingSchema(unittest.TestCase):
             "transfer_evidence_reference": None,
         })
         self.assertTrue(self.errors())
+
+    def test_actionlens_unverified_transfer_still_requires_consent_and_assessment(self):
+        self.provider.update({
+            "processing_route": "external_provider",
+            "transfer_control": "actionlens_controlled",
+            "transfer_status": "unverified",
+            "transfer_started_at": "2026-12-29T10:03:00+05:30",
+        })
+        self.assertTrue(self.errors())
+
+    def test_unverified_transfer_requires_start_timestamp_and_is_schema_valid(self):
+        record = new_provider_processing_record()
+        record = record_provider_processing_event(record, {
+            "event_id": "start-1",
+            "event_type": "transfer_initiated",
+            "occurred_at": "2026-12-29T10:03:00+05:30",
+            "actor": "host",
+            "processing_route": "host_managed",
+            "transfer_control": "host_controlled",
+        })
+        record = record_provider_processing_event(record, {
+            "event_id": "uncertain-1",
+            "event_type": "transfer_unverified",
+            "occurred_at": "2026-12-29T10:04:00+05:30",
+            "actor": "system",
+            "details": "Transfer outcome uncertain.",
+        })
+        self.provider.clear()
+        self.provider.update(record)
+        self.assertEqual(self.errors(), [])
 
     def test_declined_disclosure_cannot_claim_completed_transfer(self):
         self.provider.update({

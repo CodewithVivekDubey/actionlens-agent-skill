@@ -230,6 +230,30 @@ class TestProviderProcessingLifecycle(unittest.TestCase):
                 state, make_event("e2", "disclosure_acknowledged", 1, actor="user")
             )
 
+    def test_unverified_transfer_requires_initiation_and_records_limitation(self):
+        state = record_provider_processing_event(
+            new_provider_processing_record(),
+            make_event(
+                "e1", "transfer_initiated", 0,
+                processing_route="host_managed",
+                transfer_control="host_controlled",
+                actor="host",
+            ),
+        )
+        state = record_provider_processing_event(
+            state,
+            make_event("e2", "transfer_unverified", 1, details="Provider outcome uncertain."),
+        )
+        self.assertEqual(state["transfer_status"], "unverified")
+        self.assertIn("Provider outcome uncertain.", state["warnings"])
+
+    def test_unverified_transfer_requires_prior_initiation(self):
+        with self.assertRaisesRegex(ValueError, "initiated"):
+            record_provider_processing_event(
+                new_provider_processing_record(),
+                make_event("e1", "transfer_unverified", 0),
+            )
+
     def test_failed_transfer_requires_initiation(self):
         with self.assertRaisesRegex(ValueError, "initiated"):
             record_provider_processing_event(

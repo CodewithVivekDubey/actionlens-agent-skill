@@ -19,6 +19,20 @@ class TestRuntimeOrchestrator(unittest.TestCase):
         path.write_text(content, encoding="utf-8")
         return path
 
+    def test_outbound_request_fields_are_scanned_without_retaining_matches(self):
+        from scripts.runtime_orchestrator import prepare_runtime_request
+
+        result = prepare_runtime_request("Contact me at demo@example.com")
+        assert_valid_shared_context(result.context)
+        scan = next(
+            item for item in result.context["security"]["protections_applied"]
+            if item.get("control_id") == "provider_outbound_sensitive_data_scan"
+        )
+        self.assertEqual(scan["status"], "completed")
+        self.assertIn("personal_contact", scan["finding_categories"])
+        self.assertTrue(result.context["security"]["user_review_required"])
+        self.assertTrue(result.ready_for_host_execution)
+
     def test_successful_document_ingestion(self):
         content = "Unique runtime ingestion verification text."
         document = self.create_document(content=content)

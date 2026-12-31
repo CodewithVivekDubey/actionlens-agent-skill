@@ -25,11 +25,31 @@ TRANSFER_STATUSES = {
 ROUTES = {"local", "host_managed", "external_provider", "mixed", "unknown"}
 CONTROLS = {"actionlens_controlled", "host_controlled", "shared_control", "unknown"}
 ACTORS = {"user", "actionlens", "host", "provider", "system", "unknown"}
+GEMINI_PROVIDER_NAME = "Google Gemini API"
+GEMINI_DISCLOSURE_REFERENCE = "google-gemini-api-disclosure-v1"
+
+
+def gemini_disclosure_reference(
+    model: str | None = None,
+    *,
+    nonce: str | None = None,
+) -> str:
+    """Bind a disclosure to its model and optional one-time adapter nonce."""
+    if not isinstance(model, str) or not model.strip():
+        raise ValueError("A configured Gemini model is required for disclosure.")
+    reference = f"{GEMINI_DISCLOSURE_REFERENCE}:{model.strip()}"
+    if nonce is not None:
+        if not isinstance(nonce, str) or not nonce.strip():
+            raise ValueError("A non-empty disclosure nonce is required.")
+        reference = f"{reference}:{nonce.strip()}"
+    return reference
+
+
 EVENT_TYPES = {
     "disclosure_presented", "disclosure_acknowledged", "disclosure_declined",
     "sensitive_data_assessment_completed", "transfer_initiated",
     "transfer_completed", "transfer_blocked", "transfer_failed",
-    "limitation_recorded"
+    "transfer_unverified", "limitation_recorded"
 }
 
 
@@ -111,8 +131,8 @@ def validate_provider_processing_record(record: dict[str, Any]) -> None:
     } and not record["sensitive_data_assessed_at"]:
         raise ValueError("A completed assessment requires its timestamp.")
 
-    if record["transfer_status"] == "initiated" and not record["transfer_started_at"]:
-        raise ValueError("An initiated transfer requires transfer_started_at.")
+    if record["transfer_status"] in {"initiated", "unverified", "failed", "completed"} and not record["transfer_started_at"]:
+        raise ValueError("A started, completed, failed, or unverified transfer requires transfer_started_at.")
 
     if record["transfer_status"] == "completed":
         if not all((
@@ -143,6 +163,102 @@ def validate_provider_processing_record(record: dict[str, Any]) -> None:
         if previous_time and current_time < previous_time:
             raise ValueError("Provider-processing history must be chronological.")
         previous_time = current_time
+
+
+def validate_gemini_disclosure_acknowledgement(
+    record: dict[str, Any],
+    *,
+    expected_disclosure_reference: str,
+) -> None:
+    """Validate a fresh host-presented, user-acknowledged Gemini disclosure.
+
+    The host must call this runtime only after it has actually displayed the
+    disclosure returned by ``GeminiHostAdapter.get_provider_disclosure`` and
+    recorded the user's affirmative acknowledgement.
+    """
+    validate_provider_processing_record(record)
+
+    if record["disclosure_status"] != "acknowledged":
+        raise ValueError("Gemini provider disclosure has not been acknowledged.")
+    if record["disclosure_reference"] != expected_disclosure_reference:
+        raise ValueError("Gemini disclosure reference does not match the current notice and model.")
+    if record["transfer_status"] != "not_started" or record["transfer_started_at"]:
+        raise ValueError("A fresh disclosure record is required before transfer.")
+    if record["sensitive_data_assessment_status"] != "pending":
+        raise ValueError("The runtime must perform its own pre-transfer assessment.")
+
+    history = record["history"]
+    if [item.get("event_type") for item in history] != [
+        "disclosure_presented", "disclosure_acknowledged"
+    ]:
+        raise ValueError("Disclosure record must contain only presentation and acknowledgement events.")
+
+    presented, acknowledged = history
+    if presented.get("actor") != "host":
+        raise ValueError("Disclosure presentation must be recorded by the host.")
+    if presented.get("evidence_reference") != expected_disclosure_reference:
+        raise ValueError("Presented disclosure evidence does not match the current Gemini notice and model.")
+    if acknowledged.get("actor") != "user":
+        raise ValueError("Provider disclosure acknowledgement must be recorded by the user.")
+    if record["disclosure_presented_at"] != presented.get("occurred_at"):
+        raise ValueError("Disclosure presentation projection does not match its history.")
+    if record["disclosure_acknowledged_at"] != acknowledged.get("occurred_at"):
+        raise ValueError("Disclosure acknowledgement projection does not match its history.")
+
+
+def validate_gemini_provider_authorization(
+    record: dict[str, Any],
+    *,
+    expected_disclosure_reference: str,
+) -> None:
+    """Fail closed unless the current Gemini transfer is fully authorized."""
+    validate_provider_processing_record(record)
+
+    if record["disclosure_status"] != "acknowledged":
+        raise ValueError("Provider disclosure acknowledgement is required.")
+    if record["disclosure_reference"] != expected_disclosure_reference:
+        raise ValueError("Provider disclosure reference is invalid, outdated, or for another model.")
+    if record["sensitive_data_assessment_status"] != "completed_before_transfer":
+        raise ValueError("Completed pre-transfer sensitive-data assessment is required.")
+    if record["transfer_status"] != "initiated":
+        raise ValueError("An authorized provider transfer must be initiated before the API call.")
+    if record["processing_route"] != "external_provider":
+        raise ValueError("Gemini processing route must be external_provider.")
+    if record["transfer_control"] != "actionlens_controlled":
+        raise ValueError("Gemini transfer must be ActionLens-controlled.")
+    if record["provider_name"] != GEMINI_PROVIDER_NAME:
+        raise ValueError("Provider identity does not match Google Gemini API.")
+
+    expected_types = [
+        "disclosure_presented",
+        "disclosure_acknowledged",
+        "sensitive_data_assessment_completed",
+        "transfer_initiated",
+    ]
+    history = record["history"]
+    if [item.get("event_type") for item in history] != expected_types:
+        raise ValueError("Provider lifecycle history is incomplete or contains unexpected events.")
+
+    presented, acknowledged, assessment, initiated = history
+    if (
+        presented.get("actor") != "host"
+        or presented.get("evidence_reference") != expected_disclosure_reference
+        or acknowledged.get("actor") != "user"
+        or assessment.get("actor") != "actionlens"
+        or assessment.get("assessment_timing") != "before_transfer"
+        or not isinstance(assessment.get("evidence_reference"), str)
+        or not assessment.get("evidence_reference", "").strip()
+        or initiated.get("actor") != "actionlens"
+        or initiated.get("provider_name") != GEMINI_PROVIDER_NAME
+        or initiated.get("processing_route") != "external_provider"
+        or initiated.get("transfer_control") != "actionlens_controlled"
+    ):
+        raise ValueError("Provider lifecycle evidence does not satisfy Gemini authorization policy.")
+
+    if record["sensitive_data_assessed_at"] != assessment.get("occurred_at"):
+        raise ValueError("Pre-transfer assessment timestamp does not match lifecycle history.")
+    if record["transfer_started_at"] != initiated.get("occurred_at"):
+        raise ValueError("Transfer start timestamp does not match lifecycle history.")
 
 
 def record_provider_processing_event(
@@ -269,6 +385,17 @@ def record_provider_processing_event(
             raise ValueError("Only an initiated transfer can be recorded as failed.")
         new_record["transfer_status"] = "failed"
         new_record["limitation_reason"] = details or "Transfer failed."
+
+    elif kind == "transfer_unverified":
+        if new_record["transfer_status"] != "initiated":
+            raise ValueError("Only an initiated transfer can be marked unverified.")
+        new_record["transfer_status"] = "unverified"
+        new_record["limitation_reason"] = details or (
+            "The provider request outcome could not be verified."
+        )
+        warning = new_record["limitation_reason"]
+        if warning not in new_record["warnings"]:
+            new_record["warnings"].append(warning)
 
     elif kind == "limitation_recorded":
         if not details:
