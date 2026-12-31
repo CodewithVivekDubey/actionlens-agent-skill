@@ -121,8 +121,7 @@ Format libraries use guarded, per-library imports. Import failures are retained 
 
 ### Recorded Python Environment Evidence
 
-The latest canonical full-package regression was run in WSL/Linux using
-CPython 3.14.4.
+Latest canonical full-package regression: 473 tests passed, 0 failures and 0 errors in 71.855 seconds (2026-12-31; WSL/Linux; CPython 3.14.4). Includes native-reading capability-reporting corrections and regression coverage.
 
 Historical evidence also records successful execution of an earlier exact
 extraction-script build on CPython 3.13.5 for PPTX and Markdown. The tested
@@ -187,7 +186,7 @@ Only authorized file locations should be accessed.
 | Operating system | Linux under WSL2 | VERIFIED | Latest canonical full-package regression ran in this environment. This does not establish native Linux distribution portability. |
 | Operating system | Native Windows | NOT TESTED | No native Windows regression evidence is recorded. |
 | Operating system | macOS | NOT TESTED | No macOS regression evidence is recorded. |
-| Python | CPython 3.14.4 | VERIFIED | Latest canonical full-package regression: 471 tests passed, 0 failures and 0 errors in 113.038 seconds (2026-12-31; WSL/Linux; CPython 3.14.4). Earlier Phase E results are retained as historical evidence. |
+| Python | CPython 3.14.4 | VERIFIED | Latest canonical full-package regression: 473 tests passed, 0 failures and 0 errors in 71.855 seconds (2026-12-31; WSL/Linux; CPython 3.14.4). Includes native-reading capability-reporting corrections and regression coverage. |
 | Python | CPython 3.13.5 | PARTIAL / HISTORICAL | An earlier exact script build was executed for PPTX and Markdown. The current working-tree build and full suite have not been verified on this interpreter. |
 | Runtime dependencies | Four format libraries plus `jsonschema==4.26.0` pinned in `requirements.txt` | VERIFIED IN CURRENT ENVIRONMENT | All four were present in the recorded CPython 3.14.4 environment. |
 | Test dependencies | `jsonschema[format]`, `reportlab` | VERIFIED IN CURRENT ENVIRONMENT | Declared in `requirements-dev.txt`; current captured versions are recorded by `scripts/test_environment.py`. |
@@ -546,7 +545,7 @@ Successful testing in one host does not establish compatibility with every other
 - Registered-resource cleanup lifecycle with host-reported verification requirements.
 - Unified partial runtime pipeline exercised through test host adapters.
 - Runtime-specific regression: 91 tests passed, 0 failures and 0 errors.
-- Latest canonical full-package regression: 452 tests passed, 0 failures and 0 errors (2026-12-30; 100.455 seconds).
+- Latest canonical full-package regression: 473 tests passed, 0 failures and 0 errors in 71.855 seconds (2026-12-31; WSL/Linux; CPython 3.14.4). Includes native-reading capability-reporting corrections and regression coverage.
 - Canonical full regression command: `python -m unittest discover -s tests -v`.
 - Runtime-specific regression command covers the nine runtime test modules.
 - Verification environment: WSL/Linux, CPython 3.14.4, `.venv-phase-e-validation`.

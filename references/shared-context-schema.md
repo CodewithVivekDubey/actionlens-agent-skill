@@ -553,7 +553,7 @@ Records how each document was accessed and maintains independent access results 
 | `access_method` | String or null | Method used to access document content. |
 | `access_status` | String | Access result. |
 | `native_reading` | Object | Native reading result. |
-| `python_access` | Object | Local Python access result. |
+| `python_access` | Object | Per-document Python filesystem-access probe result. Reports capability state, extraction method, verification status, verification method, and probe details. It does not represent document extraction success. |
 | `pasted_text_access` | Object | Pasted-text access result. |
 | `partial_access` | Boolean | Whether content access was incomplete. |
 | `limitations` | Array | Access-related limitations. |
@@ -1687,13 +1687,19 @@ It is an illustrative schema example, not a production runtime implementation or
         "access_method": "python_extraction",
         "access_status": "successful",
         "native_reading": {
-          "status": "not_required"
+          "state": "unknown",
+          "verification_method": null,
+          "details": "The host has not reported native document-reading capability."
         },
         "python_access": {
-          "status": "successful"
+          "state": "available",
+          "method": "scripts.extract_document.extract_document",
+          "verified": true,
+          "verification_method": "filesystem_open_probe",
+          "details": "A regular file was successfully opened for reading."
         },
         "pasted_text_access": {
-          "status": "not_required"
+          "state": "not_used"
         },
         "partial_access": false,
         "limitations": []
@@ -1703,13 +1709,19 @@ It is an illustrative schema example, not a production runtime implementation or
         "access_method": "python_extraction",
         "access_status": "failed",
         "native_reading": {
-          "status": "not_required"
+          "state": "unknown",
+          "verification_method": null,
+          "details": "The host has not reported native document-reading capability."
         },
         "python_access": {
-          "status": "failed"
+          "state": "unavailable",
+          "method": "scripts.extract_document.extract_document",
+          "verified": false,
+          "verification_method": "filesystem_access_probe",
+          "details": "The supplied file does not exist."
         },
         "pasted_text_access": {
-          "status": "not_required"
+          "state": "not_used"
         },
         "partial_access": false,
         "limitations": [

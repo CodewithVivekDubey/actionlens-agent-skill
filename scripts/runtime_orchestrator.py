@@ -216,6 +216,7 @@ def _process_document(
     file_path: str | Path,
     *,
     native_capability: Mapping[str, Any],
+    local_file_capability: Mapping[str, Any],
     host_adapter: Any,
 ) -> dict[str, Any] | None:
     document_id = f"doc-{uuid4().hex}"
@@ -505,14 +506,28 @@ def _process_document(
             "state": (
                 "not_used"
                 if native_read_used or native_read_blocked
-                else "available" if accessible else "unavailable"
+                else local_file_capability.get("state", "unknown")
             ),
             "method": (
                 None
                 if native_read_used or native_read_blocked
                 else "scripts.extract_document.extract_document"
             ),
-            "verified": not (native_read_used or native_read_blocked),
+            "verified": (
+                False
+                if native_read_used or native_read_blocked
+                else local_file_capability.get("state") == "available"
+            ),
+            "verification_method": (
+                None
+                if native_read_used or native_read_blocked
+                else local_file_capability.get("verification_method")
+            ),
+            "details": (
+                None
+                if native_read_used or native_read_blocked
+                else local_file_capability.get("details")
+            ),
         },
         "pasted_text_access": {"state": "not_used"},
         "partial_access": (
@@ -711,6 +726,7 @@ def prepare_runtime_request(
             native_capability=context["host_capabilities"][
                 "native_document_reading"
             ],
+            local_file_capability=capability,
             host_adapter=adapter,
         )
 

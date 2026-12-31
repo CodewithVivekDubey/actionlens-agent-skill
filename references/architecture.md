@@ -15,7 +15,7 @@ The architecture supports two different execution environments:
 
 The architecture is designed to adapt to the capabilities exposed by the current host rather than assuming that every environment provides identical functionality.
 
-**Implementation status:** The document extraction engine and a partial executable runtime pipeline are implemented and tested. The complete fifteen-stage orchestration, native-first access strategy, and provider-specific host integrations are not yet fully implemented or verified.
+**Implementation status:** The document extraction engine, Shared Context runtime, host-capability detection, and a partial executable runtime pipeline are implemented and tested. The runtime implements native-first document access through the host adapter, uses controlled Python extraction when native reading is unavailable, and blocks fallback when the host explicitly denies native access. Complete fifteen-stage automation, production provider-specific host adapters, and live compatibility verification across target platforms remain incomplete or unverified.
 
 ---
 
@@ -1117,7 +1117,7 @@ Its central design principle is to adapt to the actual capabilities of the host 
 
 The architecture separates document extraction from intelligent analysis, maintains a single shared context across execution stages, and requires important findings to remain traceable to their source material.
 
-The current implementation includes the document extraction engine, Shared Context runtime, local capability detection, and a partial executable runtime pipeline. Native-first access, complete fifteen-stage automation, autonomous evidence validation, and provider-specific host integrations remain incomplete or unverified.
+The current implementation includes the document extraction engine, Shared Context runtime, local capability detection, and a partial executable runtime pipeline. Native-first access with controlled Python fallback is implemented and covered by adapter tests. However, complete fifteen-stage automation, production host-specific integrations, live target-platform verification, and fully autonomous evidence validation remain incomplete or unverified.
 
 ## MC-06 — Finding Lifecycle and Revalidation
 
