@@ -187,7 +187,7 @@ Only authorized file locations should be accessed.
 | Operating system | Linux under WSL2 | VERIFIED | Latest canonical full-package regression ran in this environment. This does not establish native Linux distribution portability. |
 | Operating system | Native Windows | NOT TESTED | No native Windows regression evidence is recorded. |
 | Operating system | macOS | NOT TESTED | No macOS regression evidence is recorded. |
-| Python | CPython 3.14.4 | VERIFIED | Latest fresh Phase E canonical full-package regression: 467 tests passed, 0 failures and 0 errors in 19.174 seconds (2026-12-30; WSL/Linux; CPython 3.14.4). Earlier 358-test runs are retained as historical evidence. |
+| Python | CPython 3.14.4 | VERIFIED | Latest canonical full-package regression: 471 tests passed, 0 failures and 0 errors in 113.038 seconds (2026-12-31; WSL/Linux; CPython 3.14.4). Earlier Phase E results are retained as historical evidence. |
 | Python | CPython 3.13.5 | PARTIAL / HISTORICAL | An earlier exact script build was executed for PPTX and Markdown. The current working-tree build and full suite have not been verified on this interpreter. |
 | Runtime dependencies | Four format libraries plus `jsonschema==4.26.0` pinned in `requirements.txt` | VERIFIED IN CURRENT ENVIRONMENT | All four were present in the recorded CPython 3.14.4 environment. |
 | Test dependencies | `jsonschema[format]`, `reportlab` | VERIFIED IN CURRENT ENVIRONMENT | Declared in `requirements-dev.txt`; current captured versions are recorded by `scripts/test_environment.py`. |
@@ -765,3 +765,21 @@ No live Gemini API request was performed. API credentials were not configured.
 Delivery, native document reading and cleanup remain unsupported by this
 Gemini adapter and require separately verified host integration.
 Production provider verification and release approval remain pending.
+
+## Recommendation Integrity Integration — 31 December 2026
+
+The combined document-integrity validator now invokes recommendation/action integrity validation through `scripts/recommendation_lifecycle.py`.
+
+The integrated checks validate recommendation and action identifiers, references to known findings, allowed statuses, and explicit user confirmation for actions marked completed.
+
+Verification evidence:
+- Focused regression: 50/50 passed.
+- Complete project regression: 471/471 passed in 113.038 seconds.
+- Python compile check: passed.
+- Dependency check: no broken requirements.
+- Git whitespace check: passed.
+- Environment: WSL/Linux, CPython 3.14.4.
+
+Four integration tests were added in `tests/test_document_integrity.py`. The existing multi-document test fixture was updated to include the required recommendations section.
+
+These results establish package-level validation integration, not production host integration or external action execution.

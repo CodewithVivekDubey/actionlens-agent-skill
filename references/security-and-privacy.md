@@ -450,15 +450,14 @@ It checks:
 - Document references in lifecycle history, active pauses and resume authorizations.
 - Document-specific monitoring event references; session-level events may use a null document ID.
 
-The combined entry point `scripts/validate_document_integrity.py` also runs
-evidence integrity checks and validates document references in access,
-extraction and validation collections.
+The combined entry point `scripts/validate_document_integrity.py` also runs evidence integrity checks, multi-document security checks,
+and recommendation/action integrity validation.
 
 These are package-level semantic checks, not runtime security enforcement.
 They do not isolate processes, schedule independent document workflows,
 terminate active processing, enforce network restrictions or guarantee
-persistent monitoring. Automatic invocation remains a runtime integration
-requirement assigned to MC-17.
+persistent monitoring. The unified runtime invokes this combined validator at its integrity
+checkpoints. Production host enforcement remains separate.
 
 ## 15. Implementation Requirements
 

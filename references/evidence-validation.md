@@ -256,15 +256,14 @@ The package-level helper `scripts/validate_multi_document_security.py`
 checks document ownership and referential integrity across security records.
 
 The combined entry point `scripts/validate_document_integrity.py` invokes
-both the existing evidence-integrity helper and the multi-document security
-validator. Call it after Shared Context JSON Schema validation.
+the evidence-integrity, multi-document security, and recommendation/action
+validators. Call it after Shared Context JSON Schema validation.
 
 The combined checks cover document identity, evidence relationships,
 document-scoped security findings and assessments, access/extraction/
 validation records, redaction results, lifecycle references and monitoring
 events.
 
-These checks are implemented and tested at package level. Automatic invocation
-by the complete orchestration runtime, workflow scheduling and process
-isolation remain separate requirements and must not be inferred from these
-tests.
+These checks are implemented and tested at package level. The unified runtime invokes this combined validator at its integrity
+checkpoints. This does not establish process isolation or production host
+enforcement.

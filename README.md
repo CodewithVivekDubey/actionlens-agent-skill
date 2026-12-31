@@ -379,9 +379,10 @@ ActionLens is under active development.
 
 Latest canonical regression:
 - Command: `python -m unittest discover -s tests -v`
-- Result: 467 passed, 0 failures, 0 errors.
+- Result: 471 passed, 0 failures, 0 errors (113.038 seconds).
 - Environment: WSL/Linux, CPython 3.14.4.
-- Date: 2026-12-30.
+- Date: 2026-12-31.
+- Includes recommendation-integrity integration and four new tests.
 
 Tests use test adapters; production Gemini and Claude integration is not verified.
 

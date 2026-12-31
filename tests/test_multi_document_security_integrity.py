@@ -24,6 +24,11 @@ def make_context():
         "access": {"items": []},
         "extraction": {"items": []},
         "validation": {"items": []},
+        "recommendations": {
+            "recommendation_status": "pending",
+            "recommendation_items": [],
+            "action_items": [],
+        },
         "security": {
             "sensitive_data_findings": [],
             "prompt_injection_findings": [],

@@ -1,4 +1,4 @@
-"""Combined package-level document and evidence integrity validation.
+"""Combined package-level document, evidence, security, and recommendation integrity validation.
 
 Call after the Shared Context JSON Schema has been validated.
 This does not perform runtime workflow orchestration or access enforcement.
@@ -11,6 +11,9 @@ from scripts.validate_evidence_integrity import validate_evidence_integrity
 from scripts.validate_multi_document_security import (
     validate_multi_document_security_integrity,
 )
+from scripts.recommendation_lifecycle import (
+    validate_recommendation_integrity,
+)
 
 
 def validate_document_integrity(context: Mapping[str, Any]) -> list[str]:
@@ -22,4 +25,5 @@ def validate_document_integrity(context: Mapping[str, Any]) -> list[str]:
     errors = []
     errors.extend(validate_evidence_integrity(context))
     errors.extend(validate_multi_document_security_integrity(context))
+    errors.extend(validate_recommendation_integrity(context))
     return errors

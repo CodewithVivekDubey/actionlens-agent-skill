@@ -1995,13 +1995,15 @@ The package-level validator uses the actual Shared Context collection structure:
 - Null monitoring document IDs remain valid for session-level events.
 
 The combined package-level entry point is
-`scripts/validate_document_integrity.py`. It invokes both
-`scripts/validate_evidence_integrity.py` and
-`scripts/validate_multi_document_security.py`.
+`scripts/validate_document_integrity.py`. It invokes
+`scripts/validate_evidence_integrity.py`,
+`scripts/validate_multi_document_security.py`, and
+`scripts/recommendation_lifecycle.py`.
 
-These semantic checks run after JSON Schema validation when explicitly
-called. They do not provide automatic runtime orchestration or process
-isolation. Runtime integration remains pending under MC-17.
+These semantic checks run after Shared Context schema validation. The
+unified runtime invokes the combined entry point at its integrity
+checkpoints. They do not provide process isolation or production host
+enforcement.
 
 ## 30. Implementation Status
 
@@ -2082,9 +2084,9 @@ Evidence confidence and validation status are independent fields.
 
 JSON Schema validates record shape. Cross-record identity, evidence-ID
 resolution, source/document matching, and finding-to-document relationships
-must be checked by `scripts/validate_evidence_integrity.py`. Automatic
-invocation by the full orchestration runtime remains a separate integration
-requirement.
+are checked by `scripts/validate_document_integrity.py`, which combines
+evidence, multi-document security, and recommendation/action integrity
+validation and is invoked by the unified runtime.
 
 ## Finding Lifecycle and Revalidation (MC-06)
 
