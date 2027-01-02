@@ -8,6 +8,14 @@ ActionLens uses a **Single Shared Context** architecture.
 
 Instead of maintaining unrelated context objects for individual execution stages, ActionLens maintains one structured context object that carries relevant information throughout the execution lifecycle.
 
+### Distribution and Schema-Copy Scope
+
+This reference describes the Shared Context schema architecture of the full self-hosted ActionLens source repository; it is not a file-by-file inventory of the Agensi candidate archive.
+
+In the full self-hosted repository, the root-level `shared-context.schema.json` and `schemas/shared-context.schema.json` are active mirror copies and must remain byte-for-byte identical. The Agensi candidate archive intentionally includes only `schemas/shared-context.schema.json` and excludes the root-level mirror. Accordingly, later statements in this reference about both active copies or the root-level schema path apply to the full self-hosted repository, not to the Agensi candidate archive.
+
+Including the nested schema file and this reference in the Agensi archive does not mean that Agensi executes JSON Schema validation or package-level validators. Those operations require the complete self-hosted package/runtime and must be reported only when actually executed.
+
 The shared context provides a consistent structure for:
 
 - User requests and session information.

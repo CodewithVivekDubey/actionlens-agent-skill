@@ -10,7 +10,7 @@ Actual capabilities depend on the host environment.
 
 ## Key Features
 
-These capabilities represent the overall project scope. Some are implemented in the current extraction engine, while others are defined in the architecture and are awaiting implementation.
+These capabilities represent the overall project scope. Implementation status varies: the repository includes the extraction engine and a partial executable runtime, while other capabilities remain architecture-defined or await host integration. See the Development Status section for details.
 
 - Intent-aware document analysis.
 - Ten specialized analysis workflows.
@@ -183,7 +183,7 @@ Security controls have different implementation and verification levels. The fol
 - Complete sensitive-data detection and automatic extracted-content redaction.
 - Prompt-injection prevention and host-level tool-execution enforcement.
 - Provider-transfer enforcement outside the tested Gemini adapter boundary, including arbitrary host-managed uploads and other providers.
-- Automatic content-based output privacy scanning.
+- Comprehensive output privacy scanning beyond the implemented selected-pattern generated-report scan.
 - Persistent workflow-wide security monitoring.
 - Actual host cleanup integration and secure deletion.
 
@@ -319,6 +319,8 @@ The actual sections depend on the user's request and the information available.
 
 ## Project Structure
 
+**Scope of the tree below:** This is the full self-hosted ActionLens source-repository layout, not a literal inventory of the Agensi candidate archive. In the full repository, the root-level `shared-context.schema.json` and `schemas/shared-context.schema.json` are active mirror copies and must remain byte-for-byte identical. The Agensi candidate archive intentionally includes only `schemas/shared-context.schema.json`; it excludes the root-level mirror, `requirements-dev.txt`, and the `tests/` directory. Therefore, repository-only paths shown below must not be assumed to exist in the Agensi distribution. See **Execution Target Boundaries** and the Compatibility and Testing reference for the candidate's actual distribution limits.
+
 ```text
 actionlens-agent-skill/
 ├── README.md
@@ -387,12 +389,13 @@ ActionLens is under active development.
 - Host-adapter error and warning diagnostics sanitized before entering runtime records.
 
 Latest canonical regression:
-- Command: `python -m unittest discover -s tests -v`
-- Result: 506 passed, 0 failures, 0 errors (116.188 seconds; user-reported run after Phase F durable authorization integration).
-- Environment: WSL/Linux, CPython 3.14.4.
+- Command: `python -m unittest discover -s tests -q`
+- Result: 507 passed, 0 failures, 0 errors (138.716 seconds; user-reported run on 2027-01-01 after AGL-01/AGL-02 corrections).
+- Environment: WSL/Linux, CPython 3.14.4, repository `.venv`.
 - Includes provider disclosure authorization, replay protection, durable SQLite single-use consumption, and separate-process/concurrent-consumer tests.
+Historical Phase F verification (31 December 2026):
 - Focused provider/runtime regression: 72/72 passed (31.333 seconds).
-- `compileall`, `pip check`, and `git diff --check`: passed.
+- At that checkpoint, `compileall`, `pip check`, and `git diff --check` passed.
 
 The Gemini adapter was exercised with fake clients. No live Gemini API request or authenticated production host UI flow was verified.
 

@@ -134,6 +134,11 @@ The current `requirements.txt` contains:
 | python-pptx | 1.0.2 | PPTX extraction |
 | jsonschema | 4.26.0 | Shared Context runtime validation |
 
+The optional self-hosted Gemini adapter dependency is declared separately in
+`requirements-gemini.txt` as `google-genai==2.34.0`. It is not required for
+document extraction or for the published Agensi v1.4 skill. Install it only
+when configuring the self-hosted Gemini adapter.
+
 ### 4.2 Standard Library Modules
 
 The extraction script also uses Python standard library modules, including:
@@ -340,9 +345,37 @@ These protections must be distinguished from currently implemented controls.
 
 ### 8.4 Current Implementation Status
 
-The existing extractor implements file-level validation and document structure checks.
+The repository includes several implemented security components, but their
+coverage and runtime boundaries differ:
 
-The broader security architecture, including sensitive information detection, risk classification, prompt injection protection, redaction, output inspection, and comprehensive cleanup, remains pending implementation and verification.
+- The extractor performs file-level type, size, signature, archive-integrity
+  and supported document-structure checks.
+- Selected-pattern sensitive-data scanning is implemented; coverage is not
+  comprehensive.
+- Heuristic prompt-injection scanning is implemented; prevention and
+  host-level tool-execution enforcement are not.
+- Risk-assessment and pause/resume lifecycle helpers are implemented. A
+  recorded pause does not by itself prove that a host or running process
+  stopped.
+- Extracted-text redaction is implemented; original files and embedded
+  metadata are not modified.
+- Structured security-monitoring helpers are implemented, but persistent
+  event storage and automatic workflow-wide monitoring are not established.
+- The tested runtime pipeline invokes selected-pattern scanning during
+  document preparation; high/critical findings and scanner failures gate
+  downstream host classification and workflow execution.
+- Selected-pattern scanning of generated report text is integrated into the
+  tested runtime pipeline; this is not comprehensive output privacy scanning.
+- The Gemini-specific adapter applies authorization checks and selected-pattern
+  scanning at its own outbound API boundary. This is package-tested with fake
+  clients, not verified against a live Gemini API or production host UI. It
+  does not control other providers or host-managed transfers.
+- Registered-resource cleanup lifecycle support exists, but actual host cleanup
+  and secure deletion require separate host integration and verification.
+
+These package-level implementations do not establish comprehensive security
+protection, universal detection, prompt-injection prevention, original-file
+redaction, provider-side deletion, or enforcement over host-controlled actions.
 
 ### 8.5 AI Host Privacy
 

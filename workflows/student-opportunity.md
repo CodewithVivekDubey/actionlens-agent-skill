@@ -21,7 +21,7 @@ Select this workflow when:
 - The user wants to identify deadlines, required documents, benefits, or selection criteria.
 - The user wants help reviewing an application notice or opportunity announcement.
 
-Do not select this workflow merely because a document mentions students. Consider the document's actual purpose and the user's intent.
+Do not select this workflow merely because a document mentions students or contains a job or internship posting. Select it when the user's primary objective is to evaluate or pursue the opportunity itself—for example, its eligibility, compensation, deadlines, application steps, or conditions. If the primary objective is to assess the user's own resume, qualifications, role fit, application materials, skill gaps, or career development, select Resume & Career instead. Recruiter or hiring-team analysis of candidate resumes, role-related qualifications, or recruitment practices also belongs in Resume & Career. When both opportunity analysis and career-fit analysis are requested, select one primary workflow from the user's explicit objective and add the other only when it materially improves the analysis.
 
 ## Analysis Instructions
 
@@ -191,5 +191,7 @@ When sufficient applicant information is available, classify each requirement as
 - Meets stated criteria
 - Does not meet stated criteria
 - Cannot determine from available information
+
+These three outcomes apply to each formal opportunity-eligibility criterion. Do not use `Partially Meets` as a formal eligibility outcome. If Resume & Career is used as a supporting workflow, keep its separate role-fit assessment (`Meets`, `Partially Meets`, `Does Not Meet`, or `Cannot Determine`) distinct from this formal eligibility assessment. `Partially Meets` describes the strength or completeness of career evidence against a role requirement; it does not mean that a formal eligibility condition is partially satisfied. Do not combine or silently translate the two classification scales.
 
 Do not give a definitive overall eligibility conclusion when mandatory information is missing.

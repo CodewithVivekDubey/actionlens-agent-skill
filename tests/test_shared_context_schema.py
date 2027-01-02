@@ -1061,5 +1061,15 @@ class TestSharedContextSchema(unittest.TestCase):
         self.assertTrue(list(self.validator.iter_errors(context)))
 
 
+    def test_root_and_package_shared_context_schemas_are_byte_identical(self) -> None:
+        root_schema_path = ROOT / "shared-context.schema.json"
+        self.assertTrue(root_schema_path.is_file())
+        self.assertEqual(
+            root_schema_path.read_bytes(),
+            SCHEMA_PATH.read_bytes(),
+            "Root and package Shared Context schemas must be byte-for-byte identical.",
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

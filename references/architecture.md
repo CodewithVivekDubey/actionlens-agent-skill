@@ -251,7 +251,7 @@ ActionLens must select a processing method based on the actual combination of av
 
 ## 6. Document Access Architecture
 
-The architecture defines a native-first access strategy with intelligent fallback. Runtime orchestration for native-first access and fallback remains pending; this is a design specification, not a claim of an implemented processing path.
+The architecture defines a native-first access strategy with controlled fallback. The package runtime implements a native-reading attempt through a configured HostAdapter, followed by Python extraction when native reading is unavailable or insufficient and the required capabilities are available. Explicit host denial prevents fallback. This behavior has been exercised with test HostAdapters; it does not establish a live native-reading integration with Agensi, Gemini, Claude, or another external host. Production host-specific integration remains pending.
 
 ### 6.1 Access Priority
 
@@ -1054,7 +1054,7 @@ The architecture includes both implemented components and planned components.
 | Extraction Error Handling | Implemented and tested. |
 | Ten Workflow Definitions | Ten instruction files are present. Runtime loads selected instructions and delegates execution to a configured host adapter; a Gemini-specific adapter is included, while other provider adapters are not. |
 | Hybrid Capability Detection | Implemented in scripts/runtime_capabilities.py and tested; reports local capabilities, not external-host compatibility. |
-| Native-First Access Orchestration | Not implemented; current runtime document ingestion uses explicit local paths and Python extraction. |
+| Native-First Access Orchestration | Partially implemented through the runtime HostAdapter pipeline: native-reading attempt, controlled Python fallback, and explicit-denial handling are covered by test-adapter tests. Production host-specific native-reading integration remains unverified. |
 | Shared Context Runtime | Implemented in scripts/runtime_context.py; creates, updates and validates the 18-section Shared Context. |
 | Complete Fifteen-Stage Orchestration | Partial executable runtime pipeline implemented; the full 15-stage contract is not yet automated. |
 | Evidence Validation Engine | Integrity validators and lifecycle checks implemented; autonomous claim-to-source evidence validation is not integrated. |
@@ -1063,10 +1063,10 @@ The architecture includes both implemented components and planned components.
 | Provider Upload Integration and Runtime Transfer Enforcement | Gemini model API calls have a tested fail-closed authorization boundary; live API execution and generic/other-provider transfer enforcement remain pending. |
 | Prompt Injection Protection | Heuristic scanning is invoked during runtime preparation; prevention and host tool-execution enforcement remain unimplemented. |
 | Redaction and Restriction | Extracted-text redaction helper implemented; automatic runtime redaction, original-file redaction and full restriction enforcement are not established. |
-| Output Inspection and Delivery Lifecycle | Runtime adapter lifecycle for generation, inspection and authorized delivery implemented; internal output privacy scanning and real host delivery remain adapter-dependent. |
+| Output Inspection and Delivery Lifecycle | Runtime adapter lifecycle for generation, inspection and authorized delivery implemented; independent selected-pattern scanning of generated report text runs before host inspection and blocks further inspection and delivery if sensitive patterns are detected or scanning fails. Comprehensive privacy scanning and real host delivery remain incomplete or adapter-dependent. |
 | Multi-Document Orchestration | Multiple-document preparation and integrity validation supported; independent workflow isolation and scheduling remain unimplemented. |
 | Cleanup Lifecycle Management | Runtime registry, cleanup invocation and verification contracts implemented; actual cleanup requires a configured host adapter. Secure deletion is not claimed. |
-| Host Compatibility Testing | Local CPython 3.14.4 regression verified (506 tests); live Gemini API, Agensi isolated-script package orchestration, Claude and other external hosts not verified. |
+| Host Compatibility Testing | Local WSL/Linux CPython 3.14.4 regression verified (507 tests; 138.716 seconds; 2027-01-01 user-reported run). Live Gemini API, Agensi isolated-script package orchestration, Claude and other external hosts remain unverified. |
 
 This table describes the implementation status at the time of writing and must be updated as development progresses.
 

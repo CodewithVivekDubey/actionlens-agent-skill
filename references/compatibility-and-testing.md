@@ -68,15 +68,19 @@ Compatibility implications for this package:
   current source is about 50 KB, above Agensi's 20-KB guideline (a guideline,
   not a stated hard file-size rejection).
 - `scripts/validate_document_integrity.py` imports three sibling package
-  modules. `scripts/runtime_orchestrator.py` and `scripts/gemini_host_adapter.py`
-  also import sibling modules. They are package modules, not independently
-  executable Agensi temporary scripts as shipped.
-- The current live Agensi v1.4 listing does not include
-  `scripts/gemini_host_adapter.py` or `scripts/provider_authorization_store.py`
+  modules, and `scripts/runtime_orchestrator.py` imports sibling modules. They
+  are package modules, not independently executable Agensi temporary scripts
+  as shipped.
+- The full self-hosted source repository also contains
+  `scripts/gemini_host_adapter.py` and
+  `scripts/provider_authorization_store.py`. These two files are intentionally
+  excluded from this Agensi candidate archive. The Phase F adapter and durable
+  SQLite authorization store are therefore not capabilities of this candidate
+  distribution.
+- The current live Agensi v1.4 listing also does not include those two files
   in its delivered file index, and its declared permissions do not include
-  network, environment-variable, or file-write access. Therefore the Phase F
-  Gemini adapter and durable SQLite store are not an operational feature of
-  the currently published v1.4 skill.
+  network, environment-variable, or file-write access. They are consequently
+  not operational features of the currently published v1.4 skill either.
 
 The Agensi skill should use native document reading or the standalone
 extractor; full orchestration and Gemini authorization belong to a host that
@@ -142,20 +146,20 @@ Scanned documents, complex layouts, embedded objects and unsupported content may
 
 ## 6. Runtime and Dependency Requirements
 
-The Python extraction engine currently requires:
+The standalone extraction CLI (`scripts/extract_document.py`) was tested in a Python 3.14.4 development environment. It requires the corresponding format library for the selected input format:
 
-- Python 3.14.4 as the tested development environment.
 - `pypdf==7.4.2`
 - `python-docx==1.2.0`
 - `openpyxl==3.1.5`
 - `python-pptx==1.0.2`
-- `jsonschema==4.26.0` — Shared Context runtime validation.
+
+Separately, the full self-hosted package uses `jsonschema==4.26.0` for Shared Context runtime validation. The standalone extractor does not import or require `jsonschema`; it is included in the root `requirements.txt` for package-level runtime functionality.
 
 Format libraries use guarded, per-library imports. Import failures are retained and reported as structured dependency errors for the affected format.
 
 ### Recorded Python Environment Evidence
 
-Latest canonical full-package regression: 506 tests passed, 0 failures and 0 errors in 116.188 seconds (WSL/Linux; CPython 3.14.4; user-reported run after Phase F durable authorization integration). Includes native-reading capability-reporting corrections and regression coverage.
+Latest canonical full-package regression: 507 tests passed, 0 failures and 0 errors in 138.716 seconds (WSL/Linux; CPython 3.14.4; repository `.venv`; user-reported run on 2027-01-01 after AGL-01/AGL-02 corrections).
 
 Historical evidence also records successful execution of an earlier exact
 extraction-script build on CPython 3.13.5 for PPTX and Markdown. The tested
@@ -181,7 +185,7 @@ These dependencies are declared in the repository-root `requirements-dev.txt`. I
 
 Runtime dependencies must be declared in `requirements.txt`.
 Test-only dependencies must be declared in `requirements-dev.txt`.
-Only runtime dependencies are required for document extraction.
+For the standalone extractor, only the format library corresponding to the selected input format is required; `jsonschema` is not an extractor dependency. Other dependencies in `requirements.txt` may be required by full self-hosted package functionality.
 
 Runtime dependency availability is checked for the selected format. Missing dependencies and import failures are classified separately.
 
@@ -220,10 +224,10 @@ Only authorized file locations should be accessed.
 | Operating system | Linux under WSL2 | VERIFIED | Latest canonical full-package regression ran in this environment. This does not establish native Linux distribution portability. |
 | Operating system | Native Windows | NOT TESTED | No native Windows regression evidence is recorded. |
 | Operating system | macOS | NOT TESTED | No macOS regression evidence is recorded. |
-| Python | CPython 3.14.4 | VERIFIED | Latest canonical full-package regression: 506 tests passed, 0 failures and 0 errors in 116.188 seconds (WSL/Linux; CPython 3.14.4; user-reported run after Phase F durable authorization integration). Includes native-reading capability-reporting corrections and regression coverage. |
+| Python | CPython 3.14.4 | VERIFIED | Latest canonical full-package regression: 507 tests passed, 0 failures and 0 errors in 138.716 seconds (WSL/Linux; CPython 3.14.4; repository `.venv`; user-reported run on 2027-01-01 after AGL-01/AGL-02 corrections). |
 | Python | CPython 3.13.5 | PARTIAL / HISTORICAL | An earlier exact script build was executed for PPTX and Markdown. The current working-tree build and full suite have not been verified on this interpreter. |
-| Runtime dependencies | Four format libraries plus `jsonschema==4.26.0` pinned in `requirements.txt` | VERIFIED IN CURRENT ENVIRONMENT | All four were present in the recorded CPython 3.14.4 environment. |
-| Test dependencies | `jsonschema[format]`, `reportlab` | VERIFIED IN CURRENT ENVIRONMENT | Declared in `requirements-dev.txt`; current captured versions are recorded by `scripts/test_environment.py`. |
+| Runtime dependencies | Four format libraries plus `jsonschema==4.26.0` pinned in `requirements.txt` | VERIFIED IN CURRENT ENVIRONMENT | All four format libraries and `jsonschema==4.26.0` were present in the recorded CPython 3.14.4 environment, as listed in the captured environment evidence. |
+| Test dependencies | `jsonschema[format]`, `reportlab` | DECLARED; NOT RECORDED IN MC-13 SNAPSHOT | Both are declared in `requirements-dev.txt`. The MC-13 snapshot records `jsonschema==4.26.0` but does not separately record the `jsonschema` format extra or `reportlab` presence/version. The user-reported 507-test run is separate execution evidence and does not establish exact installed versions of these test-only dependencies. `scripts/test_environment.py` prints environment metadata as JSON to standard output; it does not automatically write a snapshot file. |
 | Host capabilities | File access, permissions, Python execution, dependencies, temporary storage and native attachment support | CONDITIONAL | Must be checked in each host. Local package tests do not establish end-to-end compatibility with every AI host or agent platform. |
 | Agensi marketplace runtime | Live ActionLens v1.4 skill; isolated temporary-script execution | PARTIAL / NOT VERIFIED | Instruction/native-reading use and the standalone extractor are the intended path. Multi-module orchestration, Gemini adapter and durable store are not operational in the published v1.4 package/permission set. |
 | Other OS/Python combinations | Any configuration not listed above | NOT TESTED | No compatibility claim is made without execution evidence. |
@@ -580,32 +584,32 @@ Successful testing in one host does not establish compatibility with every other
 - Registered-resource cleanup lifecycle with host-reported verification requirements.
 - Unified partial runtime pipeline exercised through test host adapters.
 - Runtime-specific regression: 91 tests passed, 0 failures and 0 errors.
-- Latest canonical full-package regression: 506 tests passed, 0 failures and 0 errors in 116.188 seconds (WSL/Linux; CPython 3.14.4; user-reported run after Phase F durable authorization integration). Includes native-reading capability-reporting corrections and regression coverage.
-- Canonical full regression command: `python -m unittest discover -s tests -v`.
+- Latest canonical full-package regression: 507 tests passed, 0 failures and 0 errors in 138.716 seconds (WSL/Linux; CPython 3.14.4; repository `.venv`; user-reported run on 2027-01-01 after AGL-01/AGL-02 corrections).
+- Canonical full regression command used for the latest run: `python -m unittest discover -s tests -q`.
 - Runtime-specific regression command covers the nine runtime test modules.
-- Verification environment: WSL/Linux, CPython 3.14.4, `.venv-phase-e-validation`.
+- Latest verification environment: WSL/Linux, CPython 3.14.4, repository `.venv`.
 
 Historical evidence is retained:
 - The earlier Phase E 359-test regression (19.174 seconds) remains the pre-runtime baseline.
 - The 358-test and 349-test results remain historical Phase E and MC-18 evidence respectively.
-- These historical results are not substitutes for the latest 450-test regression.
+- These earlier results are historical checkpoints. Later milestones include 450, 458, 467, 471, and 506 passing tests; the 507-test run above is the latest recorded canonical regression.
 
 Runtime adapter tests use test adapters to exercise the contract. They do not establish compatibility with a live Gemini, Claude, or other provider integration.
 
 ### Implemented Partially; Further Implementation or Integration Testing Pending
 
-- Native-first document access and intelligent fallback.
+- Production host-specific native-reading integration and fallback verification; the partial HostAdapter native-attempt, controlled Python fallback and explicit-denial behavior has test-adapter coverage.
 - Complete automation of all fifteen execution-contract stages.
 - Autonomous claim-to-source evidence validation.
 - Complete recommendation and action processing within the unified runtime.
 - Independent multi-document workflow isolation and scheduling.
 - Persistent security monitoring and workflow-wide event integration.
-- Automatic output-content privacy scanning.
+- Comprehensive output-content privacy scanning beyond the implemented selected-pattern generated-report scan.
 - Original-file and embedded-metadata redaction.
-- Provider upload integration and runtime transfer enforcement.
+- Generic provider-upload integration and cross-provider or host-controlled transfer enforcement; the Gemini-specific adapter enforces its own outbound API boundary only.
 - Prompt-injection prevention and host-level unauthorized tool-execution enforcement.
 - Actual host cleanup integration and secure deletion.
-- Provider-specific Gemini, Claude, and other production host adapters.
+- Live Gemini API validation and production host integration; Claude and other provider adapters; and host-specific compatibility verification.
 - Individual compatibility verification for each supported external host.
 
 Passing package-level or test-adapter regression does not establish production integration, external-provider compatibility, or complete fifteen-stage execution.
@@ -742,8 +746,11 @@ The targeted combined regression run completed with 83 tests passing:
 20 monitoring helper tests, 5 monitoring/schema integration tests and
 58 existing shared-context schema tests.
 
-The captured test environment is stored at
-`references/MC-13-TEST-ENVIRONMENT.json`.
+The captured test environment is retained as repository-side evidence at
+`references/MC-13-TEST-ENVIRONMENT.json`. This JSON snapshot is intentionally
+not included in the Agensi candidate archive. The included
+`scripts/test_environment.py` prints a fresh environment snapshot as JSON to
+standard output; it does not write that JSON file automatically.
 
 Captured environment:
 
@@ -769,7 +776,7 @@ runtime controls that have not yet been integrated or verified.
 
 ## Follow-up Verification — 31 December 2026
 
-The latest working-tree regression supersedes earlier test-count checkpoints.
+At this 31 December 2026 checkpoint, the 458/458 run was the latest working-tree regression then available and superseded earlier test-count checkpoints at that time. It is a dated historical result; subsequent canonical regression results are recorded in the later verification sections.
 
 - Runtime regression: 99/99 passed.
 - Cleanup lifecycle focused tests: 27/27 passed.
@@ -785,7 +792,7 @@ Production provider adapters and live host integration remain unverified.
 
 ## Gemini Adapter Verification — 31 December 2026
 
-- Google GenAI SDK 3.12.0 installed and registered in requirements.txt.
+- Historical Phase F environment: Google GenAI SDK 3.12.0 was present at that time. The current repository manifest keeps the optional self-hosted SDK separate in `requirements-gemini.txt`, pinned to `google-genai==2.34.0`. These are distinct version references for different environments, not a typographical equivalence: the historical run does not verify behavior under the current 2.34.0 pin. Re-run the Phase F tests against the pinned version before claiming that pin is verified.
 - GeminiHostAdapter implemented for intent classification, workflow execution,
   report generation and report inspection.
 - Offline adapter tests: 9/9 passed.
@@ -819,7 +826,7 @@ Four integration tests were added in `tests/test_document_integrity.py`. The exi
 These results establish package-level validation integration, not production host integration or external action execution.
 
 
-## Phase F — Gemini Provider Authorization and Durable Store Verification
+## Phase F — Gemini Provider Authorization and Durable Store Verification (31 December 2026 historical checkpoint)
 
 The repository package includes a Gemini-specific `GeminiHostAdapter` and a
 `ProviderAuthorizationStore` protocol with in-memory and SQLite implementations.
@@ -839,7 +846,7 @@ Verified package behavior:
 - Store errors fail closed. Runtime finalization revokes the session
   authorization.
 
-Verification evidence reported for the current working tree:
+Verification evidence captured at the 31 December 2026 Phase F checkpoint:
 
 - Focused provider/runtime regression: 72/72 passed in 31.333 seconds.
 - Canonical full-package regression: 506/506 passed in 116.188 seconds.
@@ -860,3 +867,18 @@ Verification boundary:
 - The current Agensi v1.4 listing has not been updated with the Phase F adapter
   or store. Agensi's isolated-script model means the multi-module runtime must
   not be described as directly executable there.
+
+## Latest Regression — 1 January 2027
+
+- Canonical command: `python -m unittest discover -s tests -q`.
+- Result: 507/507 tests passed, 0 failures, and 0 errors in 138.716 seconds.
+- Environment: WSL/Linux, CPython 3.14.4, repository `.venv`.
+- This run followed the AGL-01 and AGL-02 corrections. The additional
+  regression test verifies byte-for-byte identity between the root and
+  package Shared Context schema files.
+- Focused Shared Context and provider-processing schema regression: 69/69
+  tests passed in 0.390 seconds.
+
+This is user-reported local package test evidence. It does not establish live
+Gemini API behavior, Claude compatibility, Agensi host integration, or
+production execution of the complete fifteen-stage contract.

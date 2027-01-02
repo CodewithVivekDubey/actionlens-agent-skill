@@ -56,7 +56,7 @@ Load the relevant workflow instructions when required. Do not assume that a work
 
 File: `workflows/student-opportunity.md`
 
-For scholarships, internships, employment opportunities, hackathons, competitions, fellowships, training programs, admissions, and educational opportunities.
+For scholarships, internships, job openings, hackathons, competitions, fellowships, training programs, admissions, and educational opportunities when the user wants to evaluate or pursue the opportunity itself. Focus on eligibility, benefits or compensation, deadlines, application requirements, and conditions.
 
 Focus:
 - Eligibility requirements
@@ -72,7 +72,7 @@ Focus:
 
 File: `workflows/resume-career.md`
 
-For resumes, CVs, job descriptions, professional profiles, career documents, and resume-to-job comparisons.
+For individual resumes, CVs, professional profiles, career documents, and role-fit analysis; and for recruiter or hiring-team analysis of supplied candidate materials, role-related qualifications, or recruitment and hiring practices. Base candidate assessments only on documented, job-related evidence; do not make or imply a final hiring decision.
 
 Focus:
 - Skills and qualifications
@@ -82,6 +82,8 @@ Focus:
 - Skill gaps
 - Resume improvements
 - Career recommendations
+
+Routing rule for job postings and hiring analysis: select Student Opportunity when a prospective applicant wants to evaluate or pursue the opening itself, including its eligibility, compensation, deadlines, application steps, or conditions. Select Resume & Career when an applicant wants to work on their own resume or application materials, assess their role fit, identify skill gaps, or plan career development; also select it when a recruiter or hiring team wants evidence-based analysis of supplied candidate materials or recruitment practices. If both opportunity analysis and career-fit analysis are relevant, choose one primary workflow based on the user's explicit objective and add a supporting workflow only when it materially improves the analysis. Do not infer a final hiring decision.
 
 ### 3.3 Research & Technical
 
@@ -209,7 +211,7 @@ Follow these rules:
 5. Do not force a specialized workflow when the document does not fit.
 6. Use General Document Intelligence when no specialized workflow is appropriate.
 7. Record the workflow selection reason in the shared context.
-8. Ask for clarification when the user's intent or workflow selection is ambiguous.
+8. Ask for clarification when unresolved ambiguity materially affects primary-workflow selection or safe analysis. For minor ambiguity, proceed only when a safe interpretation is available and state the assumption explicitly.
 
 ### Workflow Confidence
 
@@ -217,7 +219,7 @@ Use qualitative confidence levels:
 
 - `high`: Select the workflow automatically.
 - `medium`: Ask for clarification when ambiguity materially affects workflow selection. If the ambiguity is minor and a safe interpretation is available, proceed with an explicitly stated assumption.
-- `low`: Ask the user for clarification before proceeding with workflow-specific analysis.
+- `low`: Ask the user for clarification before proceeding with workflow-specific analysis. Record the clarification state and a focused question in the Shared Context request record, as required by MC-08.
 
 These levels represent reasoning confidence, not statistical probabilities.
 
@@ -555,9 +557,28 @@ Rules:
 
 The shared context must support partial processing of multiple documents without mixing their evidence.
 
-This section currently defines the logical shared-context architecture and its expected responsibilities. It does not imply that a persistent or fully machine-readable shared-context implementation already exists.
+The machine-readable JSON Schema is included at
+`schemas/shared-context.schema.json`.
 
-The detailed machine-readable schema and its integration will be maintained separately as implementation progresses.
+In the self-hosted package, `scripts/runtime_context.py` loads this schema
+and provides structural validation through `validate_shared_context()`.
+The module also supports Shared Context initialization and validated
+section updates. These operations require the complete package layout and
+declared dependencies.
+
+JSON Schema validation checks structure, types, required fields and
+allowed values. It does not independently enforce cross-record referential
+integrity, lifecycle transitions, aggregate calculations, stage ownership
+or append-only audit history. Those require additional package-level
+runtime helpers and orchestration.
+
+For Agensi-hosted execution, inclusion of the schema and package modules
+does not mean Python schema validation, persistent context storage or
+runtime orchestration has actually been executed.
+
+Do not claim machine-level schema validation unless the relevant validator
+was actually run. Instruction-guided context tracking must be described as
+model-guided review, not deterministic schema validation.
 
 ## 9. Fifteen-Stage Execution Contract
 
@@ -963,6 +984,7 @@ Markdown, JSON, PDF, CSV, or other export formats must only be offered as operat
 
 Use these inspection statuses:
 
+- `pending`
 - `passed`
 - `passed_with_warnings`
 - `needs_revision`
@@ -983,6 +1005,7 @@ Generation, inspection, and delivery statuses must remain separate.
 
 Use:
 
+- `pending`
 - `delivered`
 - `partially_delivered`
 - `blocked`
@@ -996,6 +1019,7 @@ Do not claim external actions were completed unless their results were verified.
 
 Use:
 
+- `pending`
 - `completed`
 - `attempted_unverified`
 - `partially_completed`
@@ -1053,18 +1077,37 @@ Clearly report:
 
 ### Package-Level Referential Integrity (MC-14)
 
-After Shared Context JSON Schema validation, package-level cross-record
-integrity checks are available through `scripts/validate_document_integrity.py`.
+The self-hosted ActionLens package provides the
+`validate_document_integrity(context)` helper in
+`scripts/validate_document_integrity.py`.
 
-The combined validator checks evidence relationships and multi-document
-security references, including document-specific findings, assessments,
-access checks, redaction results, lifecycle events and monitoring events.
-It also checks document identity consistency in access, extraction and
-validation records.
+This is a package-level Python function, not a standalone CLI script. It
+imports sibling modules from the `scripts` package and must be called by a
+package-aware integration.
 
-This helper must be explicitly invoked after schema validation. Its existence
-does not establish automatic runtime invocation, workflow orchestration,
-process isolation, access-control enforcement or independent runtime scheduling.
+For Agensi-hosted execution:
+
+- Do not execute or copy `scripts/validate_document_integrity.py` as an
+  isolated script. Its sibling imports are not available in that execution
+  model.
+- Do not claim that this package-level validator was executed.
+- Perform instruction-guided consistency checks only when the relevant
+  records are available in the current context.
+- Check relationships among evidence, findings, document IDs, access
+  records, redaction results, lifecycle events and monitoring references
+  to the extent supported by the available records.
+- Clearly identify checks that are unavailable or unverified.
+- Do not describe instruction-guided review as deterministic package
+  validation.
+
+For a self-hosted, package-aware Python runtime, invoke
+`validate_document_integrity(context)` after Shared Context JSON Schema
+validation. The helper checks cross-record evidence, multi-document
+security and recommendation integrity.
+
+The helper's existence does not establish automatic runtime invocation,
+workflow orchestration, process isolation, access-control enforcement or
+independent runtime scheduling.
 
 ## 18. Capability Transparency
 
@@ -1166,8 +1209,11 @@ a persistent monitoring service.
 Control evidence records distinguish implementation status from test status
 and retain bounded evidence references and controlled limitation codes.
 
-Test environment metadata is captured by `scripts/test_environment.py` and
-stored in `references/MC-13-TEST-ENVIRONMENT.json`.
+Test environment metadata is printed as JSON to standard output by
+`scripts/test_environment.py`; the script does not write a snapshot file.
+The separately captured `references/MC-13-TEST-ENVIRONMENT.json` is retained
+as repository-side test evidence and is intentionally not included in this
+Agensi candidate archive.
 
 Runtime boundary: these helpers are not automatically wired into every
 workflow. Automatic event emission, orchestration integration and persistent
@@ -1176,17 +1222,53 @@ monitoring remain subject to MC-17 and host integration verification.
 
 ## Phase F — Gemini Provider Authorization (Package Runtime)
 
-The repository package includes a Gemini-specific host adapter and provider authorization store. In the tested package runtime, Gemini outbound API operations require a current model-bound disclosure acknowledgement, a runtime-session-bound one-time authorization, and pre-transfer selected-pattern sensitive-data assessment. The adapter rechecks authorization at its API boundary. An in-memory store is for tests or a single long-lived process; a configured SQLite store coordinates participating processes only when they share the same persistent database file. Multi-host deployment requires a shared transactional store implementation.
+The full self-hosted ActionLens source repository contains a
+Gemini-specific host adapter and provider authorization store. These two
+modules are intentionally excluded from this Agensi candidate archive and
+are not available as capabilities of this distribution.
 
-The host application must actually display the disclosure, authenticate the user/session, and record the affirmative action. A lifecycle record or `actor="user"` field alone does not prove a real UI action or legally valid consent. No live Gemini API request has been verified by the package regression tests.
+Package-level tests using fake Gemini clients verify the adapter's
+authorization checks and the provider authorization lifecycle in the full
+self-hosted repository; those tests do not execute code from this Agensi
+candidate archive and do not verify a live Gemini API request.
+
+In the tested package implementation, outbound operations require a
+current model-bound disclosure acknowledgement, a runtime-session-bound
+one-time authorization, and a pre-transfer selected-pattern sensitive-data
+assessment. The adapter rechecks authorization at its API boundary.
+
+An in-memory store is intended for tests or a single long-lived process.
+A configured SQLite store coordinates participating processes only when
+they share the same persistent database file. Multi-host deployment
+requires a shared transactional store implementation.
+
+The host application must actually display the disclosure, authenticate
+the user/session, and record the affirmative action. A lifecycle record
+or `actor="user"` field alone does not prove a real UI action or legally
+valid consent.
+
+These are self-hosted package capabilities, not operational features of
+the currently published Agensi v1.4 execution environment. No live Gemini
+API request has been verified.
 
 ## 20. Runtime Target and Script Execution Boundaries
 
 The full ActionLens repository runtime and an Agensi marketplace skill invocation are not the same execution environment.
 
-- `scripts/extract_document.py` is a standalone CLI and is the package's script-based extraction entry point. It requires local file access, Python, and the relevant declared format dependencies.
+- `scripts/extract_document.py` is a standalone CLI and is the package's script-based extraction entry point. It requires local file access, Python, and the relevant declared format dependencies. Its current source is approximately 50 KB, above Agensi's under-20-KB guideline; the guideline is not a stated hard file-size rejection. Treat the size as a compatibility consideration and verify actual host behavior rather than assuming acceptance or rejection.
 - Agensi executes each supplied script unchanged from a separate temporary file and removes it after execution. A script cannot import sibling files from the skill package. Keep any Agensi-executed script self-contained and observe Agensi's under-20-KB script-size guideline where practical.
-- Do not execute `scripts/runtime_orchestrator.py`, `scripts/gemini_host_adapter.py`, `scripts/provider_authorization_store.py`, or package validators as isolated scripts. They import sibling `scripts.*` modules and require the complete repository package with its import layout.
+- Do not execute candidate-included package modules such as
+  `scripts/output_lifecycle.py`, `scripts/redaction.py`,
+  `scripts/runtime_context.py`, `scripts/runtime_orchestrator.py`, or package
+  validators as isolated scripts. These modules import sibling `scripts.*`
+  components and require the complete self-hosted repository package with its
+  import layout. In particular, `output_lifecycle.py` imports
+  `finding_lifecycle.py`, and `redaction.py` imports `security_detection.py`.
+- `scripts/gemini_host_adapter.py` and
+  `scripts/provider_authorization_store.py` belong to the full self-hosted
+  source repository but are intentionally excluded from this Agensi candidate
+  archive. References to them describe self-hosted implementation and test
+  evidence only; they are not available for execution from this candidate.
 - Do not claim that a package helper was run merely because its source file is included in the skill. Record actual execution evidence.
 - Direct Gemini API integration additionally requires explicit network permission, secure access to provider credentials, a configured SDK dependency, a host disclosure/acknowledgement UI, and persistent authorization storage. Do not infer these capabilities from terminal or file-read access.
 

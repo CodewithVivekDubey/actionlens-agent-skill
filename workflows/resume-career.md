@@ -2,9 +2,9 @@
 
 ## 1. Purpose
 
-The Resume & Career workflow analyzes career-related documents to help users understand job requirements, evaluate resumes, identify skill gaps, and organize relevant career information.
+The Resume & Career workflow analyzes career-related documents for individual job seekers, career advisors, recruiters, and hiring teams. It helps users understand job requirements, evaluate resumes and supplied candidate evidence, identify skill gaps, review recruitment or hiring practices, and organize relevant career information.
 
-It focuses on evidence-based assessment rather than unsupported claims about a candidate's qualifications or employability.
+It focuses on evidence-based, job-related assessment rather than unsupported claims about a candidate's qualifications or employability. It supports analysis and recommendations, not final hiring decisions.
 
 Examples include:
 
@@ -23,18 +23,26 @@ Examples include:
 
 ## 2. When to Use This Workflow
 
+Use this workflow when the user's primary objective concerns an individual's career materials, qualifications, suitability for a role, or career development, or when a recruiter or hiring team needs evidence-based analysis of candidate materials or recruitment practices. A job or internship description may be used to assess an applicant's fit, prepare application materials, support career planning, or assess supplied candidate evidence against role requirements.
+
 Use this workflow when the user wants to:
 
-- Analyze a resume or CV.
-- Understand a job or internship description.
+- Analyze or improve a resume or CV.
+- Understand a job or internship description in the context of their own qualifications, fit, or career planning.
 - Compare a resume with a job description.
-- Identify required and preferred skills.
-- Find missing qualifications or experience.
-- Improve resume structure and clarity.
+- Identify required and preferred skills in relation to the user's documented capabilities.
+- Find missing qualifications or experience relative to a target role.
+- Improve resume structure, clarity, and relevance.
 - Extract candidate skills and achievements.
-- Understand application requirements.
+- Understand role-specific application requirements as they relate to preparing the user's application.
 - Analyze career development documents.
 - Prepare for interviews using supplied career documents.
+- Assess supplied candidate resumes against documented, role-related requirements.
+- Review recruitment and hiring guidelines using job-related criteria.
+
+Do not select this workflow merely because the source document is a job posting or internship description. If the user's primary objective is to evaluate or pursue the opening itself—including its eligibility, compensation, deadlines, application steps, or conditions—select Student Opportunity. Select Resume & Career when the primary objective concerns the user's own qualifications, resume, application materials, skill gaps, or career development.
+
+If both objectives are relevant, select one primary workflow according to the user's explicit objective and use a supporting workflow only when it materially improves the analysis. For recruiter or hiring-team requests, use this workflow for candidate-evidence and recruitment-practice analysis; do not use Student Opportunity unless the request also independently concerns evaluating or pursuing an opportunity. When intent remains unclear, follow the workflow-confidence and clarification rules in the main SKILL.md.
 
 Do not select this workflow merely because a document mentions a person's occupation. Consider the actual purpose and user intent.
 
@@ -147,6 +155,8 @@ Classify each requirement as:
 - Partially Meets: Some relevant evidence exists, but the requirement is not fully demonstrated.
 - Does Not Meet: Available information shows the requirement is not satisfied.
 - Cannot Determine: The resume does not provide enough information.
+
+These four outcomes describe the strength and completeness of documented role-fit evidence. `Partially Meets` is a role-fit assessment, not a formal opportunity-eligibility result. When Student Opportunity is also used, retain its separate three-outcome formal eligibility classification (`Meets stated criteria`, `Does not meet stated criteria`, or `Cannot determine from available information`). Do not combine, substitute, or silently translate the two scales.
 
 Never treat missing resume information as proof that the candidate lacks a skill.
 
